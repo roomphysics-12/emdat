@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DAT SIM - Quản lý & Kiểm tra SIM</title>
+    <title>TK SIM - Quản lý & Kiểm tra SIM</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -44,7 +44,7 @@
         <div class="tk-card w-full max-w-md p-6 sm:p-8 space-y-5">
             <div class="text-center space-y-1">
                 <div class="inline-flex items-center gap-2 text-2xl font-extrabold text-slate-900">
-                    <span>DAT SIM</span>
+                    <span>TK SIM</span>
                     <span>🍭</span>
                 </div>
                 <p class="text-xs text-slate-500">Đăng nhập tài khoản CTV hoặc Admin</p>
@@ -299,10 +299,19 @@
                         </select>
                     </div>
                 </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+                    <button onclick="adminToggleSelectAllStock()" id="admin-btn-select-all" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white">☑️ Chọn tất cả</button>
+                    <button onclick="adminRecallSelectedStock()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white">↩️ Thu hồi đã chọn</button>
+                    <button onclick="adminDeleteSelectedStock()" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white">🗑️ Xóa đã chọn</button>
+                    <span id="admin-selected-count" class="text-slate-500 font-semibold ml-auto">Đã chọn: 0</span>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-50 text-slate-500">
                             <tr>
+                                <th class="px-3 py-2 w-10">
+                                    <input id="admin-stock-check-all" type="checkbox" onchange="adminToggleSelectAllStock(this.checked)" class="rounded">
+                                </th>
                                 <th class="px-3 py-2">SỐ / HIỂN THỊ</th>
                                 <th class="px-3 py-2">SERI</th>
                                 <th class="px-3 py-2">NHÀ MẠNG</th>
@@ -374,7 +383,8 @@
         let heldFilter = 'Viettel';
         const selectedHeldIds = new Set();
         const expandedHistoryIds = new Set();
-
+        const adminSelectedStockIds = new Set();
+        let lastFilteredAdminRows = [];
         function nowTimeStr() {
             return new Date().toTimeString().slice(0, 8);
         }
@@ -802,9 +812,68 @@
             const idx = list.findIndex(n => n.id === id);
             if (idx === -1) return;
             const [removed] = list.splice(idx, 1);
+            adminSelectedStockIds.delete(id);
             addLog('Admin', `Xóa số ${removed.phone} khỏi kho ${network}`, 'admin');
             saveState();
             showToast(`Đã xóa ${removed.phone} khỏi kho!`, '🗑️');
+        }
+
+        function adminToggleSelectStock(id) {
+            if (adminSelectedStockIds.has(id)) adminSelectedStockIds.delete(id);
+            else adminSelectedStockIds.add(id);
+            renderAdminAllStock();
+        }
+
+        function adminToggleSelectAllStock(forceState) {
+            const visibleIds = lastFilteredAdminRows.map(r => r.id);
+            if (!visibleIds.length) return showToast('Không có số nào để chọn!', '⚠️');
+            const allSelected = visibleIds.every(id => adminSelectedStockIds.has(id));
+            const shouldSelect = typeof forceState === 'boolean' ? forceState : !allSelected;
+            if (shouldSelect) visibleIds.forEach(id => adminSelectedStockIds.add(id));
+            else visibleIds.forEach(id => adminSelectedStockIds.delete(id));
+            renderAdminAllStock();
+        }
+
+        function adminRecallSelectedStock() {
+            if (!adminSelectedStockIds.size) return showToast('Chưa chọn số nào!', '⚠️');
+            let count = 0;
+            const remaining = [];
+            (state.heldNumbers || []).forEach(item => {
+                if (adminSelectedStockIds.has(item.id)) {
+                    if (!state.stock[item.network]) state.stock[item.network] = [];
+                    state.stock[item.network].unshift({ id: item.id, network: item.network, seri: item.seri, phone: item.phone });
+                    adminSelectedStockIds.delete(item.id);
+                    selectedHeldIds.delete(item.id);
+                    count++;
+                } else {
+                    remaining.push(item);
+                }
+            });
+            if (!count) return showToast('Không có số "Đang cấp" nào trong các số đã chọn!', '⚠️');
+            state.heldNumbers = remaining;
+            addLog('Admin', `Thu hồi ${count} số đang cấp về kho`, 'admin');
+            saveState();
+            showToast(`Đã thu hồi ${count} số về kho!`, '↩️');
+        }
+
+        function adminDeleteSelectedStock() {
+            if (!adminSelectedStockIds.size) return showToast('Chưa chọn số nào!', '⚠️');
+            let count = 0;
+            Object.keys(state.stock || {}).forEach(net => {
+                const before = state.stock[net].length;
+                state.stock[net] = state.stock[net].filter(item => {
+                    if (adminSelectedStockIds.has(item.id)) {
+                        adminSelectedStockIds.delete(item.id);
+                        return false;
+                    }
+                    return true;
+                });
+                count += before - state.stock[net].length;
+            });
+            if (!count) return showToast('Chỉ xóa được các số đang "Trong kho"! (Hãy thu hồi số đang cấp trước)', '⚠️');
+            addLog('Admin', `Xóa ${count} số khỏi kho`, 'admin');
+            saveState();
+            showToast(`Đã xóa ${count} số khỏi kho!`, '🗑️');
         }
 
         function adminCreateCtvAccount() {
@@ -940,8 +1009,17 @@
                     || (r.holder || '').toLowerCase().includes(q);
             });
 
+            lastFilteredAdminRows = filtered.slice(0, 120);
+            const allChecked = lastFilteredAdminRows.length > 0 && lastFilteredAdminRows.every(r => adminSelectedStockIds.has(r.id));
+            const checkAllEl = document.getElementById('admin-stock-check-all');
+            if (checkAllEl) checkAllEl.checked = allChecked;
+            const btnAllEl = document.getElementById('admin-btn-select-all');
+            if (btnAllEl) btnAllEl.textContent = allChecked ? '⬜ Bỏ chọn tất cả' : '☑️ Chọn tất cả';
+            const countEl = document.getElementById('admin-selected-count');
+            if (countEl) countEl.textContent = `Đã chọn: ${adminSelectedStockIds.size}`;
+
             const tbody = document.getElementById('admin-all-stock-tbody');
-            tbody.innerHTML = filtered.slice(0, 120).map(item => {
+            tbody.innerHTML = lastFilteredAdminRows.map(item => {
                 const label = item.isHeld ? `${item.phone} (${item.holder || 'CTV'})` : item.phone;
                 const badge = item.isHeld
                     ? `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold">Đang cấp</span>`
@@ -951,6 +1029,9 @@
                     : `<button onclick="adminDeleteStockNumber('${item.network}', '${item.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">🗑️ Xóa</button>`;
                 return `
                     <tr>
+                        <td class="px-3 py-2">
+                            <input type="checkbox" ${adminSelectedStockIds.has(item.id) ? 'checked' : ''} onchange="adminToggleSelectStock('${item.id}')" class="rounded">
+                        </td>
                         <td class="px-3 py-2 font-bold text-slate-900">${label}</td>
                         <td class="px-3 py-2 font-mono text-slate-500">${item.seri}</td>
                         <td class="px-3 py-2 text-slate-700">${item.network}</td>
@@ -958,7 +1039,7 @@
                         <td class="px-3 py-2 text-right">${actionBtn}</td>
                     </tr>
                 `;
-            }).join('') || `<tr><td colspan="5" class="px-3 py-6 text-center text-slate-400">Không có số phù hợp.</td></tr>`;
+            }).join('') || `<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Không có số phù hợp.</td></tr>`;
         }
 
         function renderAll() {
@@ -1125,6 +1206,108 @@
         }
 
         renderAll();
+    </script>
+
+    <!-- Đồng bộ dữ liệu thời gian thực giữa mọi thiết bị -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'emdat-195f9';
+        const firebaseConfig = {
+            apiKey: "AIzaSyBCjYMjpIkY2FkYSyFkkGuxNIW5zwdxCco",
+            authDomain: "emdat-195f9.firebaseapp.com",
+            projectId: "emdat-195f9",
+            storageBucket: "emdat-195f9.firebasestorage.app",
+            messagingSenderId: "673329593007",
+            appId: "1:673329593007:web:2d53945187948fa0bbb25a",
+            measurementId: "G-BQY1FNLG06"
+        };
+
+        // Các trường dùng chung giữa mọi điện thoại/trình duyệt
+        const SHARED_KEYS = [
+            'adminUsername',
+            'adminPassword',
+            'apiUrl',
+            'apiKey',
+            'ctvAccounts',
+            'banner',
+            'stock',
+            'heldNumbers',
+            'checkHistory',
+            'logs'
+        ];
+
+        function pickSharedState(src) {
+            const out = {};
+            SHARED_KEYS.forEach((k) => {
+                if (src[k] !== undefined) out[k] = src[k];
+            });
+            return out;
+        }
+
+        async function initCloudSync() {
+            if (!firebaseConfig) return;
+            try {
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                await signInAnonymously(auth);
+
+                const user = auth.currentUser;
+                if (!user) return;
+
+                const sharedRef = doc(db, 'artifacts', appId, 'public', 'data', 'tksim_shared', 'main');
+                let isApplyingRemote = false;
+
+                // Ghi đè hàm saveState để vừa lưu máy vừa đồng bộ cloud
+                const originalSaveState = window.saveState;
+                window.saveState = function () {
+                    originalSaveState();
+                    if (isApplyingRemote || !auth.currentUser) return;
+                    const payload = {
+                        ...pickSharedState(state),
+                        updatedAt: Date.now(),
+                        updatedBy: auth.currentUser.uid
+                    };
+                    setDoc(sharedRef, payload).catch((err) => {
+                        console.error('Lỗi đồng bộ cloud:', err);
+                    });
+                };
+
+                // Lắng nghe thay đổi thời gian thực từ mọi thiết bị
+                onSnapshot(
+                    sharedRef,
+                    (snap) => {
+                        if (!snap.exists()) {
+                            // Khởi tạo dữ liệu lần đầu nếu trên cloud chưa có
+                            setDoc(sharedRef, {
+                                ...pickSharedState(state),
+                                updatedAt: Date.now(),
+                                updatedBy: user.uid
+                            }).catch((err) => console.error('Lỗi khởi tạo cloud:', err));
+                            return;
+                        }
+                        const data = snap.data();
+                        isApplyingRemote = true;
+                        SHARED_KEYS.forEach((k) => {
+                            if (data[k] !== undefined) state[k] = data[k];
+                        });
+                        renderAll();
+                        isApplyingRemote = false;
+                    },
+                    (err) => {
+                        console.error('Lỗi lắng nghe cloud:', err);
+                    }
+                );
+            } catch (err) {
+                console.error('Không thể khởi tạo đồng bộ cloud:', err);
+            }
+        }
+
+        initCloudSync();
     </script>
 </body>
 </html>
