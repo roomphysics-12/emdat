@@ -2,8 +2,8 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TK SIM - Quản lý & Kiểm tra SIM</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EĐ SIM - Quản lý & Kiểm tra SIM</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -11,6 +11,10 @@
         .tk-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04); }
         .toast-enter { transform: translateY(0); opacity: 1; }
         .toast-exit { transform: translateY(16px); opacity: 0; }
+        /* Chống iPhone/Safari tự phóng to khi bấm vào ô nhập liệu */
+        @media (max-width: 768px) {
+            input, select, textarea { font-size: 16px !important; }
+        }
     </style>
 </head>
 <body class="min-h-screen overflow-x-hidden pb-24 sm:pb-8">
@@ -37,14 +41,14 @@
                 <button onclick="confirmEodReset()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Xác nhận xóa</button>
             </div>
         </div>
-    </div>
+    </div>a
 
     <!-- MÀN HÌNH ĐĂNG NHẬP -->
     <div id="login-view" class="min-h-screen flex items-center justify-center p-4">
         <div class="tk-card w-full max-w-md p-6 sm:p-8 space-y-5">
             <div class="text-center space-y-1">
                 <div class="inline-flex items-center gap-2 text-2xl font-extrabold text-slate-900">
-                    <span>TK SIM</span>
+                    <span>EĐ SIM</span>
                     <span>🍭</span>
                 </div>
                 <p class="text-xs text-slate-500">Đăng nhập tài khoản CTV hoặc Admin</p>
@@ -72,7 +76,7 @@
         <!-- Header CTV -->
         <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
             <div class="flex items-center gap-2">
-                <span class="font-extrabold text-lg text-slate-900">TK SIM 🍭</span>
+                <span class="font-extrabold text-lg text-slate-900">EĐ SIM 🍭</span>
                 <span id="ctv-badge" class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-xs font-bold">CTV</span>
             </div>
             <button onclick="logout()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
@@ -195,7 +199,7 @@
     <div id="admin-view" class="hidden max-w-6xl mx-auto p-3 sm:p-6 space-y-5">
         <header class="tk-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
-                <span class="font-extrabold text-lg sm:text-xl text-slate-900">TK SIM ADMIN</span>
+                <span class="font-extrabold text-lg sm:text-xl text-slate-900">EĐ SIM ADMIN</span>
                 <span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-xs font-bold">ADMIN</span>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -496,6 +500,8 @@
                 state.role = 'admin';
                 state.currentCtvUser = null;
                 errEl.classList.add('hidden');
+                if (document.activeElement) document.activeElement.blur();
+                window.scrollTo({ top: 0, behavior: 'instant' });
                 addLog('Admin', 'Đăng nhập trang quản trị', 'admin');
                 saveState();
                 return;
@@ -518,6 +524,8 @@
             acc.lastSeen = Date.now();
             acc.lastAction = 'Vừa đăng nhập';
             errEl.classList.add('hidden');
+            if (document.activeElement) document.activeElement.blur();
+            window.scrollTo({ top: 0, behavior: 'instant' });
             addLog(acc.username, 'Đăng nhập hệ thống', 'info');
             saveState();
         }
