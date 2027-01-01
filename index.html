@@ -463,6 +463,74 @@
             </div>
         </section>
 
+        <!-- ADMIN TAB 2: KHO SỐ & CẤP PHÁT -->
+        <section id="admin-tab-stock" class="hidden space-y-4">
+            <div class="tk-card p-4 sm:p-5 space-y-4">
+                <h3 class="font-bold text-slate-900 text-base">Nạp số mới vào kho</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nhà mạng</label>
+                        <select id="admin-add-network" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                            <option value="Viettel">Viettel</option>
+                            <option value="Viettel Chuẩn hóa">Viettel Chuẩn hóa</option>
+                            <option value="Vinaphone">Vinaphone</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Số lượng tạo tự động (nếu để trống ô bên dưới)</label>
+                        <input id="admin-add-qty" type="number" min="1" value="10" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Danh sách số (mỗi dòng 1 cặp: seri sđt)</label>
+                    <textarea id="admin-add-raw" rows="4" placeholder="8984048000100001 0391234567&#10;8984048000100002 0391234568" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                </div>
+                <button onclick="adminAddStock()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow">
+                    ➕ Nạp vào kho
+                </button>
+            </div>
+
+            <div class="tk-card p-4 sm:p-5 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <h3 class="font-bold text-slate-900 text-sm">Tất cả số trong hệ thống</h3>
+                        <span id="admin-selected-count" class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold">Đã chọn: 0</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <input id="admin-stock-search" oninput="renderAdminAllStock()" type="text" placeholder="Tìm SĐT, seri, CTV, OK..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs">
+                        <select id="admin-stock-filter" onchange="renderAdminAllStock()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white">
+                            <option value="all">Tất cả</option>
+                            <option value="stock">Trong kho</option>
+                            <option value="held">Đang cấp cho CTV</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2 text-xs font-bold">
+                    <button onclick="adminToggleSelectAllStock()" class="px-3 py-2 rounded-xl bg-slate-600 hover:bg-slate-700 text-white">☑️ Chọn tất cả</button>
+                    <button onclick="adminCopySelectedStock()" class="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white">📋 Copy đã chọn</button>
+                    <button onclick="adminRecallSelectedStock()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white">↩️ Thu hồi về kho</button>
+                    <button onclick="adminDeleteSelectedStock()" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white">🗑️ Xóa đã chọn</button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 text-slate-500">
+                            <tr>
+                                <th class="px-3 py-2 w-8"><input type="checkbox" onchange="adminToggleSelectAllStock(this.checked)" class="rounded"></th>
+                                <th class="px-3 py-2">SĐT</th>
+                                <th class="px-3 py-2">SERI</th>
+                                <th class="px-3 py-2">NHÀ MẠNG</th>
+                                <th class="px-3 py-2">TRẠNG THÁI</th>
+                                <th class="px-3 py-2 text-right">THAO TÁC</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-all-stock-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
         <!-- ADMIN TAB 3: TÀI KHOẢN CTV -->
         <section id="admin-tab-accounts" class="hidden space-y-4">
             <div class="tk-card p-4 sm:p-5 space-y-4">
