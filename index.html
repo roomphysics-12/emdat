@@ -632,13 +632,21 @@
 
                 // Gọi trực tiếp tới API đã cấu hình (không dùng proxy /api/check)
                 try {
-                    const apiKey = (state.apiKey || '').trim();
-                    const sep = state.apiUrl.includes('?') ? '&' : '?';
-                    const directUrl = state.apiUrl.trim()
+                    const separator = state.apiUrl.includes('?') ? '&' : '?';
+                    const directUrl = state.apiUrl
                         .replace('{seri}', encodeURIComponent(seri))
                         .replace('{phone}', encodeURIComponent(phone))
-                        .replace('{key}', encodeURIComponent(apiKey)) + `${sep}_t=${Date.now()}`;
-                    const res = await fetch(directUrl, { method: 'GET', cache: 'no-store' });
+                        .replace('{key}', encodeURIComponent(state.apiKey || ''))
+                        + `${separator}_t=${Date.now()}`;
+
+                    const res = await fetch(directUrl, {
+                        method: 'GET',
+                        cache: 'no-store',
+                        headers: {
+                            'Cache-Control': 'no-cache, no-store, must-revalidate',
+                            'Pragma': 'no-cache'
+                        }
+                    });
                     const data = await res.json().catch(() => null);
                     if (!res.ok) {
                         apiErrorCount++;
@@ -667,7 +675,7 @@
                 actorUser: state.currentCtvUser || 'CTV',
                 raw: allowedLines.join(', '),
                 status: allFailed ? 'Liên hệ Admin' : 'Hoàn tất',
-                time: `${nowTimeStr().slice(0, 5)} ${nowDateStr()}`,
+                time: `${nowTimeStr()} ${nowDateStr()}`,
                 details
             });
 
