@@ -379,6 +379,16 @@
                 <input id="admin-api-key" type="text" placeholder="API Key (để trống nếu API không cần mật khẩu)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
                 <button onclick="adminSaveApiConfig()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">💾 Lưu API</button>
             </div>
+
+            <div class="tk-card p-4 sm:p-5 space-y-3 lg:col-span-2">
+                <h3 class="font-bold text-slate-900 text-sm">🔐 Đổi mật khẩu Admin</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input id="admin-old-pass" type="password" placeholder="Mật khẩu hiện tại" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                    <input id="admin-new-pass" type="password" placeholder="Mật khẩu mới" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                    <input id="admin-confirm-pass" type="password" placeholder="Nhập lại mật khẩu mới" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                </div>
+                <button onclick="adminChangePassword()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm">🔑 Đổi mật khẩu</button>
+            </div>
         </section>
     </div>
 
@@ -607,8 +617,13 @@
                         continue;
                     }
                     const data = await res.json().catch(() => null);
-                    const isOk = Boolean(data && (data.status === 'ok' || data.valid === true || data.success === true));
-                    details.push({ line, result: isOk ? 'OK' : 'Lỗi' });
+                    const rawStatus = String((data && data.status) || '').toLowerCase();
+                    const isOk = Boolean(data && (rawStatus === 'success' || rawStatus === 'ok' || data.valid === true || data.success === true));
+
+                    // Rút gọn: chỉ trả về OK (Thành công) hoặc Thất bại
+                    const resText = isOk ? 'OK' : 'Thất bại';
+
+                    details.push({ line, result: resText });
                 } catch (err) {
                     apiErrorCount++;
                     details.push({ line, result: 'Vui lòng liên hệ với Admin để check' });
@@ -633,7 +648,7 @@
                 if (isOk) okDelta++;
                 state.heldNumbers.forEach(num => {
                     if (line.includes(num.phone) || line.includes(num.seri)) {
-                        num.status = isOk ? 'OK' : (resText.includes('Admin') ? 'Liên hệ Admin' : 'Lỗi');
+                        num.status = isOk ? 'OK' : resText;
                     }
                 });
             });
@@ -989,10 +1004,31 @@
             showToast('Đã lưu cấu hình API!', '🔑');
         }
 
-        function toggleHistoryDetail(id) {
-            if (expandedHistoryIds.has(id)) expandedHistoryIds.delete(id);
-            else expandedHistoryIds.add(id);
-            renderAll();
+        function adminChangePassword() {
+            const oldPass = document.getElementById('admin-old-pass').value.trim();
+            const newPass = document.getElementById('admin-new-pass').value.trim();
+            const confirmPass = document.getElementById('admin-confirm-pass').value.trim();
+
+            if (!oldPass || !newPass || !confirmPass) {
+                return showToast('Vui lòng nhập đầy đủ 3 ô mật khẩu!', '⚠️');
+            }
+            if (oldPass !== state.adminPassword) {
+                return showToast('Mật khẩu hiện tại không đúng!', '❌');
+            }
+            if (newPass.length < 4) {
+                return showToast('Mật khẩu mới phải từ 4 ký tự trở lên!', '⚠️');
+            }
+            if (newPass !== confirmPass) {
+                return showToast('Mật khẩu nhập lại không khớp!', '⚠️');
+            }
+
+            state.adminPassword = newPass;
+            document.getElementById('admin-old-pass').value = '';
+            document.getElementById('admin-new-pass').value = '';
+            document.getElementById('admin-confirm-pass').value = '';
+            addLog('Admin', 'Đã đổi mật khẩu quản trị', 'admin');
+            saveState();
+            showToast('Đã đổi mật khẩu Admin thành công!', '🔐');
         }
 
         // Render
