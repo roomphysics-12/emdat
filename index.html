@@ -103,6 +103,40 @@
         </div>
     </div>
 
+    <!-- Modal xác nhận CTV trả số về kho -->
+    <div id="return-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl">↩️</div>
+                <div>
+                    <h3 class="font-bold text-slate-900 text-base">Xác nhận trả số về kho?</h3>
+                    <p id="return-modal-desc" class="text-xs text-slate-500">Bạn chắc chắn muốn trả các số đã chọn về kho?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeReturnModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Hủy</button>
+                <button onclick="confirmReturnSelectedHeldToStock()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold">Xác nhận trả</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal xác nhận Admin xóa các số đã chọn -->
+    <div id="admin-delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-xl">🗑️</div>
+                <div>
+                    <h3 class="font-bold text-slate-900 text-base">Xác nhận xóa số đã chọn?</h3>
+                    <p id="admin-delete-modal-desc" class="text-xs text-slate-500">Bạn chắc chắn muốn xóa các số đã chọn khỏi hệ thống?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeAdminDeleteModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Hủy</button>
+                <button onclick="confirmAdminDeleteSelectedStock()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Xác nhận xóa</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Nhận Số Thành Công (Copy nhanh) -->
     <div id="receive-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
         <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -391,60 +425,39 @@
                     </table>
                 </div>
             </div>
-        </section>
 
-        <!-- ADMIN TAB 2: KHO SỐ & CẤP PHÁT -->
-        <section id="admin-tab-stock" class="hidden space-y-4">
-            <div class="tk-card p-4 sm:p-5 space-y-3">
+            <!-- Danh sách số thành viên (CTV) đang cầm -->
+            <div class="tk-card lg:col-span-3 p-4 space-y-3">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <h3 class="font-bold text-slate-900 text-sm">Nạp thêm số vào kho</h3>
-                    <span class="text-[11px] text-slate-500">Mỗi dòng 1 cặp: <code class="font-mono">seri sđt</code></span>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <select id="admin-add-network" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
-                        <option value="Viettel">Viettel</option>
-                        <option value="Viettel Chuẩn hóa">Viettel Chuẩn hóa</option>
-                        <option value="Vinaphone">Vinaphone</option>
-                    </select>
-                    <input id="admin-add-qty" type="number" min="1" value="10" placeholder="Số lượng (nếu tạo tự động)" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
-                    <button onclick="adminAddStock()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">➕ Nạp kho</button>
-                </div>
-                <textarea id="admin-add-raw" rows="4" placeholder="8984048000123456 0391234567&#10;8984048000123457 0391234568&#10;(Để trống nếu muốn tạo tự động theo ô Số lượng)" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
-            </div>
-
-            <div class="tk-card p-4 sm:p-5 space-y-3">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <h3 class="font-bold text-slate-900 text-sm">Toàn bộ số trong kho & Đã cấp</h3>
+                    <div class="flex items-center gap-2">
+                        <h3 class="font-bold text-slate-900 text-sm">Danh sách số thành viên đang cầm</h3>
+                        <span id="admin-held-summary" class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold">0 số</span>
+                    </div>
                     <div class="flex flex-wrap gap-2">
-                        <input id="admin-stock-search" oninput="renderAdminAllStock()" type="text" placeholder="Tìm SĐT, seri, CTV..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs">
-                        <select id="admin-stock-filter" onchange="renderAdminAllStock()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white">
-                            <option value="all">Tất cả</option>
-                            <option value="stock">Trong kho</option>
-                            <option value="held">Đang cấp</option>
+                        <select id="admin-held-ctv-filter" onchange="renderAdminHeldByCtv()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white">
+                            <option value="all">Tất cả CTV</option>
+                        </select>
+                        <select id="admin-held-status-filter" onchange="renderAdminHeldByCtv()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white">
+                            <option value="all">Tất cả trạng thái</option>
+                            <option value="OK">Đã tích ✅ OK</option>
+                            <option value="Thất bại">❌ Thất bại</option>
+                            <option value="Chờ check">⏳ Chờ check</option>
                         </select>
                     </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
-                    <button onclick="adminToggleSelectAllStock()" id="admin-btn-select-all" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white">☑️ Chọn tất cả</button>
-                    <button onclick="adminRecallSelectedStock()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white">↩️ Thu hồi đã chọn</button>
-                    <button onclick="adminDeleteSelectedStock()" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white">🗑️ Xóa đã chọn</button>
-                    <span id="admin-selected-count" class="text-slate-500 font-semibold ml-auto">Đã chọn: 0</span>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-50 text-slate-500">
                             <tr>
-                                <th class="px-3 py-2 w-10">
-                                    <input id="admin-stock-check-all" type="checkbox" onchange="adminToggleSelectAllStock(this.checked)" class="rounded">
-                                </th>
-                                <th class="px-3 py-2">SỐ / HIỂN THỊ</th>
+                                <th class="px-3 py-2">CTV</th>
+                                <th class="px-3 py-2">SĐT</th>
                                 <th class="px-3 py-2">SERI</th>
                                 <th class="px-3 py-2">NHÀ MẠNG</th>
-                                <th class="px-3 py-2">TRẠNG THÁI</th>
+                                <th class="px-3 py-2">KẾT QUẢ CHECK</th>
                                 <th class="px-3 py-2 text-right">THAO TÁC</th>
                             </tr>
                         </thead>
-                        <tbody id="admin-all-stock-tbody" class="divide-y divide-slate-100"></tbody>
+                        <tbody id="admin-held-by-ctv-tbody" class="divide-y divide-slate-100"></tbody>
                     </table>
                 </div>
             </div>
@@ -455,9 +468,14 @@
             <div class="tk-card p-4 sm:p-5 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <h3 class="font-bold text-slate-900 text-base">Tạo tài khoản con (CTV)</h3>
-                    <button onclick="adminResetAllCtvStats()" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-bold">
-                        🔄 Reset tất cả CTV về 0
-                    </button>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="adminResetAllCtvStats()" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-bold">
+                            🔄 Reset tất cả CTV về 0
+                        </button>
+                        <button onclick="adminForceLogoutAllCtv()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold">
+                            🔒 Bắt CTV đăng nhập lại
+                        </button>
+                    </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <input id="new-ctv-user" type="text" placeholder="Tên đăng nhập (vd: dat)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
@@ -519,6 +537,7 @@
     <script>
         const STORAGE_KEY = 'tksim_state_v1';
         const BACKUP_KEY = 'tksim_state_backup_v1';
+        const LOGIN_AT_KEY = 'tksim_login_at';
         let heldFilter = 'Viettel';
         const selectedHeldIds = new Set();
         const expandedHistoryIds = new Set();
@@ -548,6 +567,7 @@
             return {
                 role: 'login',
                 currentCtvUser: null,
+                forceLogoutAt: 0,
                 adminUsername: 'admin',
                 adminPassword: 'dat2802',
                 apiUrl: '',
@@ -626,6 +646,7 @@
             return {
                 adminUsername: state.adminUsername,
                 adminPassword: state.adminPassword,
+                forceLogoutAt: state.forceLogoutAt || 0,
                 apiUrl: state.apiUrl,
                 apiKey: state.apiKey,
                 ctvAccounts: state.ctvAccounts,
@@ -643,11 +664,16 @@
             if (!remote || typeof remote !== 'object') return;
             const keepRole = state.role;
             const keepUser = state.currentCtvUser;
+            const remoteLogoutAt = Number(remote.forceLogoutAt || 0);
+            const localLoginAt = Number(localStorage.getItem(LOGIN_AT_KEY) || 0);
+            const shouldForceLogout = keepRole === 'ctv' && remoteLogoutAt > localLoginAt;
+
             state = {
                 ...state,
                 ...remote,
-                role: keepRole,
-                currentCtvUser: keepUser,
+                forceLogoutAt: remoteLogoutAt,
+                role: shouldForceLogout ? 'login' : keepRole,
+                currentCtvUser: shouldForceLogout ? null : keepUser,
                 banner: { ...state.banner, ...(remote.banner || {}) },
                 stock: {
                     'Viettel': Array.isArray(remote.stock?.['Viettel']) ? remote.stock['Viettel'] : (state.stock['Viettel'] || []),
@@ -739,6 +765,7 @@
 
             state.role = 'ctv';
             state.currentCtvUser = acc.username;
+            try { localStorage.setItem(LOGIN_AT_KEY, String(Date.now())); } catch (e) {}
             acc.lastSeen = Date.now();
             acc.lastAction = 'Vừa đăng nhập';
             errEl.classList.add('hidden');
@@ -898,10 +925,12 @@
             allowedLines.forEach((line, idx) => {
                 const resText = details[idx].result;
                 const isOk = resText === 'OK';
-                if (isOk) okDelta++;
                 state.heldNumbers.forEach(num => {
                     if (line.includes(num.phone) || line.includes(num.seri)) {
+                        const wasOk = num.status === 'OK';
                         num.status = isOk ? 'OK' : 'Thất bại';
+                        // Chỉ cộng điểm thành công khi số chuyển từ chưa OK sang OK
+                        if (isOk && !wasOk) okDelta++;
                     }
                 });
             });
@@ -1082,6 +1111,23 @@
         function returnSelectedHeldToStock() {
             const items = getVisibleHeld().filter(n => selectedHeldIds.has(n.id));
             if (!items.length) return showToast('Chưa chọn số nào!', '⚠️');
+            document.getElementById('return-modal-desc').textContent =
+                `Bạn chắc chắn muốn trả ${items.length} số (${heldFilter}) về lại kho?`;
+            const modal = document.getElementById('return-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeReturnModal() {
+            const modal = document.getElementById('return-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmReturnSelectedHeldToStock() {
+            const items = getVisibleHeld().filter(n => selectedHeldIds.has(n.id));
+            closeReturnModal();
+            if (!items.length) return showToast('Chưa chọn số nào!', '⚠️');
             const ids = new Set(items.map(i => i.id));
             state.heldNumbers = state.heldNumbers.filter(n => !ids.has(n.id));
             items.forEach(i => {
@@ -1219,6 +1265,18 @@
             renderAdminAllStock();
         }
 
+        function adminCopySelectedStock() {
+            if (!adminSelectedStockIds.size) return showToast('Chưa chọn số nào!', '⚠️');
+            const allRows = [];
+            Object.keys(state.stock).forEach(net => {
+                (state.stock[net] || []).forEach(i => allRows.push(i));
+            });
+            (state.heldNumbers || []).forEach(i => allRows.push(i));
+            const selected = allRows.filter(i => adminSelectedStockIds.has(i.id));
+            if (!selected.length) return showToast('Không tìm thấy số đã chọn!', '⚠️');
+            copyText(selected.map(i => `${i.seri} ${i.phone}`).join('\n'), `Đã copy ${selected.length} số!`);
+        }
+
         function adminRecallSelectedStock() {
             const toRecall = (state.heldNumbers || []).filter(n => adminSelectedStockIds.has(n.id));
             if (!toRecall.length) return showToast('Không có số đang cấp nào được chọn!', '⚠️');
@@ -1235,13 +1293,31 @@
 
         function adminDeleteSelectedStock() {
             if (!adminSelectedStockIds.size) return showToast('Chưa chọn số nào!', '⚠️');
+            document.getElementById('admin-delete-modal-desc').textContent =
+                `Bạn chắc chắn muốn xóa vĩnh viễn ${adminSelectedStockIds.size} số đã chọn khỏi kho / đang cấp?`;
+            const modal = document.getElementById('admin-delete-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAdminDeleteModal() {
+            const modal = document.getElementById('admin-delete-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmAdminDeleteSelectedStock() {
+            const count = adminSelectedStockIds.size;
+            closeAdminDeleteModal();
+            if (!count) return showToast('Chưa chọn số nào!', '⚠️');
             Object.keys(state.stock).forEach(net => {
                 state.stock[net] = (state.stock[net] || []).filter(i => !adminSelectedStockIds.has(i.id));
             });
             state.heldNumbers = (state.heldNumbers || []).filter(i => !adminSelectedStockIds.has(i.id));
             adminSelectedStockIds.clear();
+            addLog('Admin', `Xóa ${count} số đã chọn`, 'warn');
             saveState();
-            showToast('Đã xóa các số đã chọn!');
+            showToast(`Đã xóa ${count} số đã chọn!`);
         }
 
         function renderAdminAllStock() {
@@ -1256,151 +1332,31 @@
             const filtered = rows.filter(r => {
                 if (filter === 'stock' && r.isHeld) return false;
                 if (filter === 'held' && !r.isHeld) return false;
-                if (q && !`${r.phone} ${r.seri} ${r.statusLabel}`.toLowerCase().includes(q)) return false;
+                if (q && !`${r.phone} ${r.seri} ${r.statusLabel} ${r.status || ''}`.toLowerCase().includes(q)) return false;
                 return true;
             });
             lastFilteredAdminRows = filtered;
             document.getElementById('admin-selected-count').textContent = `Đã chọn: ${adminSelectedStockIds.size}`;
-            document.getElementById('admin-all-stock-tbody').innerHTML = filtered.slice(0, 200).map(r => `
+            document.getElementById('admin-all-stock-tbody').innerHTML = filtered.slice(0, 200).map(r => {
+                const checkBadge = r.isHeld
+                    ? (r.status === 'OK'
+                        ? `<span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">✅ OK</span>`
+                        : (r.status === 'Thất bại'
+                            ? `<span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">❌ Thất bại</span>`
+                            : ''))
+                    : '';
+                return `
                 <tr>
                     <td class="px-3 py-2"><input type="checkbox" ${adminSelectedStockIds.has(r.id) ? 'checked' : ''} onchange="adminToggleStockRow('${r.id}')" class="rounded"></td>
                     <td class="px-3 py-2 font-mono font-semibold text-slate-900">${r.phone}</td>
                     <td class="px-3 py-2 font-mono text-slate-600">${r.seri}</td>
                     <td class="px-3 py-2">${r.network}</td>
-                    <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r.isHeld ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">${r.statusLabel}</span></td>
+                    <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r.isHeld ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">${r.statusLabel}</span>${checkBadge}</td>
                     <td class="px-3 py-2 text-right">
                         <button onclick="copyText('${r.seri} ${r.phone}')" class="text-indigo-600 font-bold hover:underline">Copy</button>
                     </td>
                 </tr>
-            `).join('');
-        }
-
-        function adminCreateCtvAccount() {
-            const u = document.getElementById('new-ctv-user').value.trim();
-            const p = document.getElementById('new-ctv-pass').value.trim();
-            const n = document.getElementById('new-ctv-name').value.trim() || u;
-            if (!u || !p) return showToast('Nhập đủ tài khoản và mật khẩu!', '⚠️');
-            if ((state.ctvAccounts || []).some(a => a.username === u)) return showToast('Tài khoản đã tồn tại!', '⚠️');
-            state.ctvAccounts.push({ username: u, password: p, name: n, active: true, createdAt: nowDateStr(), okCount: 0, lastAction: 'Mới tạo', lastSeen: null });
-            document.getElementById('new-ctv-user').value = '';
-            document.getElementById('new-ctv-pass').value = '';
-            document.getElementById('new-ctv-name').value = '';
-            saveState();
-            showToast(`Đã tạo CTV ${u}!`);
-        }
-
-        function adminToggleCtvActive(username) {
-            const acc = (state.ctvAccounts || []).find(a => a.username === username);
-            if (!acc) return;
-            acc.active = !acc.active;
-            saveState();
-        }
-
-        function adminDeleteCtvAccount(username) {
-            const idx = (state.ctvAccounts || []).findIndex(a => a.username === username);
-            if (idx === -1) return;
-
-            // Thu hồi số đang cầm của CTV về kho trước khi xóa tài khoản
-            const holding = (state.heldNumbers || []).filter(n => n.holder === username);
-            if (holding.length > 0) {
-                holding.forEach(n => {
-                    if (!state.stock[n.network]) state.stock[n.network] = [];
-                    state.stock[n.network].unshift({ id: n.id, network: n.network, seri: n.seri, phone: n.phone });
-                });
-                state.heldNumbers = state.heldNumbers.filter(n => n.holder !== username);
-            }
-
-            state.ctvAccounts.splice(idx, 1);
-            if (state.currentCtvUser === username) {
-                state.role = 'login';
-                state.currentCtvUser = null;
-            }
-
-            addLog('Admin', `Xóa tài khoản CTV ${username}${holding.length ? ` (thu hồi ${holding.length} số)` : ''}`, 'warn');
-            saveState();
-            showToast(`Đã xóa tài khoản CTV ${username}!`);
-        }
-
-        function adminResetCtvStats(username) {
-            const acc = (state.ctvAccounts || []).find(a => a.username === username);
-            if (!acc) return;
-            acc.okCount = 0;
-            acc.lastAction = 'Đã reset về 0';
-            addLog('Admin', `Reset CTV ${username} về 0`, 'admin');
-            saveState();
-        }
-
-        function adminResetAllCtvStats() {
-            (state.ctvAccounts || []).forEach(a => {
-                a.okCount = 0;
-                a.lastAction = 'Đã reset về 0';
-            });
-            addLog('Admin', 'Reset tất cả CTV về 0', 'admin');
-            saveState();
-            showToast('Đã reset toàn bộ CTV về 0!');
-        }
-
-        function adminSaveBanner() {
-            const title = document.getElementById('admin-banner-title').value.trim();
-            const sub = document.getElementById('admin-banner-sub').value.trim();
-            state.banner = {
-                title: title || 'Thông báo hệ thống',
-                sub: sub || '',
-                time: nowTimeStr(),
-                date: nowDateStr()
-            };
-            addLog('Admin', 'Cập nhật thông báo đầu trang', 'admin');
-            saveState();
-            showToast('Đã lưu thông báo!');
-        }
-
-        function adminSaveApiConfig() {
-            state.apiUrl = document.getElementById('admin-api-url').value.trim();
-            state.apiKey = document.getElementById('admin-api-key').value.trim();
-            addLog('Admin', 'Cập nhật cấu hình API Check số', 'admin');
-            saveState();
-            showToast('Đã lưu cấu hình API!');
-        }
-
-        function adminChangePassword() {
-            const oldP = document.getElementById('admin-old-pass').value;
-            const newP = document.getElementById('admin-new-pass').value.trim();
-            const confP = document.getElementById('admin-confirm-pass').value.trim();
-            if (oldP !== state.adminPassword) return showToast('Mật khẩu hiện tại không đúng!', '⚠️');
-            if (!newP || newP !== confP) return showToast('Mật khẩu mới không khớp!', '⚠️');
-            state.adminPassword = newP;
-            document.getElementById('admin-old-pass').value = '';
-            document.getElementById('admin-new-pass').value = '';
-            document.getElementById('admin-confirm-pass').value = '';
-            addLog('Admin', 'Đổi mật khẩu Admin', 'admin');
-            saveState();
-            showToast('Đã đổi mật khẩu Admin!');
-        }
-
-        function renderAdminCtvTable() {
-            const tbody = document.getElementById('admin-ctv-tbody');
-            if (!tbody) return;
-            const now = Date.now();
-            const accounts = state.ctvAccounts || [];
-            if (!accounts.length) {
-                tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Chưa có tài khoản CTV</td></tr>';
-                return;
-            }
-            tbody.innerHTML = accounts.map(a => {
-                const isOnline = a.lastSeen && (now - a.lastSeen) <= 15 * 60 * 1000;
-                const holdingCount = (state.heldNumbers || []).filter(n => n.holder === a.username).length;
-                return `
-                    <tr>
-                        <td class="px-4 py-2.5 font-semibold text-slate-900">${a.name || a.username} <span class="text-[11px] font-mono text-slate-400">(${a.username})</span></td>
-                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${isOnline ? 'Hoạt động' : 'Ngoại tuyến'}</span></td>
-                        <td class="px-4 py-2.5 text-slate-600">${a.lastAction || '-'}</td>
-                        <td class="px-4 py-2.5 text-center font-bold text-slate-900">${holdingCount}</td>
-                        <td class="px-4 py-2.5 text-right whitespace-nowrap">
-                            <span class="font-bold text-emerald-600 mr-2">${a.okCount || 0}</span>
-                            <button onclick="adminResetCtvStats('${a.username}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-bold text-[11px]">Reset</button>
-                        </td>
-                    </tr>
-                `;
+            `;
             }).join('');
         }
 
@@ -1430,21 +1386,83 @@
             }).join('');
         }
 
+        function renderAdminHeldByCtv() {
+            const tbody = document.getElementById('admin-held-by-ctv-tbody');
+            const ctvSelect = document.getElementById('admin-held-ctv-filter');
+            const statusSelect = document.getElementById('admin-held-status-filter');
+            const summaryEl = document.getElementById('admin-held-summary');
+            if (!tbody || !ctvSelect || !statusSelect) return;
+
+            const currentCtvFilter = ctvSelect.value || 'all';
+            const holderSet = new Set((state.heldNumbers || []).map(n => n.holder).filter(Boolean));
+            const optionsHtml = ['<option value="all">Tất cả CTV</option>']
+                .concat([...holderSet].sort().map(u => `<option value="${u}">${u}</option>`))
+                .join('');
+            ctvSelect.innerHTML = optionsHtml;
+            ctvSelect.value = holderSet.has(currentCtvFilter) ? currentCtvFilter : 'all';
+
+            const selectedCtv = ctvSelect.value;
+            const selectedStatus = statusSelect.value;
+
+            const list = (state.heldNumbers || []).filter(n => {
+                if (selectedCtv !== 'all' && n.holder !== selectedCtv) return false;
+                if (selectedStatus !== 'all') {
+                    const st = n.status || 'Chờ check';
+                    if (st !== selectedStatus) return false;
+                }
+                return true;
+            });
+
+            const okCount = list.filter(n => n.status === 'OK').length;
+            if (summaryEl) {
+                summaryEl.textContent = `${list.length} số • ${okCount} OK`;
+            }
+
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Không có số nào đang được CTV cầm</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = list.map(n => {
+                const isOk = n.status === 'OK';
+                const isFail = n.status === 'Thất bại';
+                const badge = isOk
+                    ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">✅ OK</span>'
+                    : (isFail
+                        ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">❌ Thất bại</span>'
+                        : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700">⏳ Chờ check</span>');
+                return `
+                    <tr class="${isOk ? 'bg-emerald-50/40' : ''}">
+                        <td class="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">${n.holder || 'CTV'}</td>
+                        <td class="px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap">${n.phone}</td>
+                        <td class="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">${n.seri}</td>
+                        <td class="px-3 py-2 whitespace-nowrap">${n.network}</td>
+                        <td class="px-3 py-2 whitespace-nowrap">${badge}</td>
+                        <td class="px-3 py-2 text-right whitespace-nowrap">
+                            <button onclick="copyText('${n.seri} ${n.phone}', 'Đã copy 1 số!')" class="text-indigo-600 font-bold hover:underline">Copy</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
         function renderAll() {
             const role = state.role || 'login';
             document.getElementById('login-view').classList.toggle('hidden', role !== 'login');
             document.getElementById('ctv-view').classList.toggle('hidden', role !== 'ctv');
             document.getElementById('admin-view').classList.toggle('hidden', role !== 'admin');
 
-            // Banner chung
-            document.getElementById('banner-title').textContent = state.banner?.title || '';
-            document.getElementById('banner-sub').textContent = state.banner?.sub || '';
-            document.getElementById('banner-time').textContent = state.banner?.time || '';
-            document.getElementById('banner-date').textContent = state.banner?.date || '';
-
             if (role === 'ctv') {
-                const acc = (state.ctvAccounts || []).find(a => a.username === state.currentCtvUser);
-                document.getElementById('ctv-badge').textContent = acc?.name || state.currentCtvUser || 'CTV';
+                const badge = document.getElementById('ctv-badge');
+                if (badge) badge.textContent = state.currentCtvUser || 'CTV';
+                const bTitle = document.getElementById('banner-title');
+                const bSub = document.getElementById('banner-sub');
+                const bTime = document.getElementById('banner-time');
+                const bDate = document.getElementById('banner-date');
+                if (bTitle) bTitle.textContent = state.banner?.title || '';
+                if (bSub) bSub.textContent = state.banner?.sub || '';
+                if (bTime) bTime.textContent = state.banner?.time || '';
+                if (bDate) bDate.textContent = state.banner?.date || '';
                 renderHistory();
                 renderHeld();
             }
@@ -1467,6 +1485,7 @@
 
                 renderAdminCtvTable();
                 renderAdminHistory();
+                renderAdminHeldByCtv();
 
                 const logContainer = document.getElementById('admin-log-container');
                 const logs = state.logs || [];
