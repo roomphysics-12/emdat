@@ -41,7 +41,7 @@
                 <button onclick="confirmEodReset()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Xác nhận xóa</button>
             </div>
         </div>
-    </div>a
+    </div>
 
     <!-- MÀN HÌNH ĐĂNG NHẬP -->
     <div id="login-view" class="min-h-screen flex items-center justify-center p-4">
@@ -676,6 +676,39 @@
             if (expandedHistoryIds.has(id)) expandedHistoryIds.delete(id);
             else expandedHistoryIds.add(id);
             renderAll();
+        }
+
+        function setHeldFilter(net) {
+            heldFilter = net;
+            selectedHeldIds.clear();
+            renderAll();
+        }
+
+        function handleRequestStock() {
+            const net = document.getElementById('request-network').value;
+            const qty = parseInt(document.getElementById('request-qty').value, 10) || 0;
+            if (qty <= 0) return showToast('Số lượng phải lớn hơn 0!', '⚠️');
+
+            if (!state.stock[net]) state.stock[net] = [];
+            if (state.stock[net].length < qty) {
+                return showToast(`Kho ${net} chỉ còn ${state.stock[net].length} số!`, '⚠️');
+            }
+
+            const picked = state.stock[net].splice(0, qty);
+            const holder = state.currentCtvUser || 'CTV';
+            picked.forEach(item => {
+                state.heldNumbers.unshift({
+                    ...item,
+                    holder,
+                    status: 'Chờ check',
+                    assignedAt: `${nowTimeStr()} ${nowDateStr()}`
+                });
+            });
+
+            heldFilter = net;
+            addLog(holder, `Xin ${qty} số ${net}`, 'stock');
+            saveState();
+            showToast(`Đã xin thành công ${qty} số ${net}!`, '🎯');
         }
 
         function toggleSelectAllHeld() {
