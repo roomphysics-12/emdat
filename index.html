@@ -607,13 +607,10 @@
                         .replace('{seri}', encodeURIComponent(seri))
                         .replace('{phone}', encodeURIComponent(phone))
                         .replace('{key}', encodeURIComponent(apiKey));
-                    const fetchOptions = apiKey
-                        ? { headers: { 'Authorization': `Bearer ${apiKey}`, 'x-api-key': apiKey } }
-                        : {};
-                    const res = await fetch(url, fetchOptions);
+                    const res = await fetch(url, { method: 'GET' });
                     if (!res.ok) {
                         apiErrorCount++;
-                        details.push({ line, result: 'Vui lòng liên hệ với Admin để check' });
+                        details.push({ line, result: `Lỗi HTTP ${res.status}` });
                         continue;
                     }
                     const data = await res.json().catch(() => null);
@@ -626,7 +623,7 @@
                     details.push({ line, result: resText });
                 } catch (err) {
                     apiErrorCount++;
-                    details.push({ line, result: 'Vui lòng liên hệ với Admin để check' });
+                    details.push({ line, result: 'Lỗi CORS / Mạng (trình duyệt bị chặn)' });
                 }
             }
 
