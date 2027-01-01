@@ -641,6 +641,9 @@
                 details
             });
 
+            // Tự động mở rộng kết quả vừa check để CTV xem ngay Thành công / Thất bại
+            expandedHistoryIds.add(newId);
+
             let okDelta = 0;
             allowedLines.forEach((line, idx) => {
                 const resText = details[idx].result;
@@ -664,33 +667,14 @@
             if (allFailed) {
                 showToast('Vui lòng liên hệ với Admin để check', '❌');
             } else {
-                showToast(`Đã kiểm tra ${allowedLines.length} cặp!`, '🚀');
+                const failDelta = allowedLines.length - okDelta;
+                showToast(`Xong! ✅ ${okDelta} thành công | ❌ ${failDelta} thất bại`, '🚀');
             }
         }
 
-        // CTV Stock Request
-        function handleRequestStock() {
-            const net = document.getElementById('request-network').value;
-            const qty = parseInt(document.getElementById('request-qty').value, 10) || 0;
-            if (qty <= 0) return showToast('Số lượng phải lớn hơn 0!', '⚠️');
-            const pool = state.stock[net] || [];
-            if (pool.length < qty) return showToast(`Kho ${net} chỉ còn ${pool.length} số!`, '⚠️');
-
-            const holder = state.currentCtvUser || 'CTV';
-            const taken = pool.splice(0, qty).map(item => ({
-                ...item,
-                holder,
-                status: 'Chờ check'
-            }));
-            state.heldNumbers.unshift(...taken);
-            heldFilter = net;
-            addLog(holder, `Xin ${qty} số ${net}`, 'stock');
-            saveState();
-            showToast(`Đã nhận ${qty} số ${net}!`, '🎯');
-        }
-
-        function setHeldFilter(net) {
-            heldFilter = net;
+        function toggleHistoryDetail(id) {
+            if (expandedHistoryIds.has(id)) expandedHistoryIds.delete(id);
+            else expandedHistoryIds.add(id);
             renderAll();
         }
 
@@ -1176,7 +1160,7 @@
                         </div>
                     </label>
                     <div class="flex items-center gap-2 shrink-0">
-                        <span class="px-2 py-0.5 rounded-full font-bold ${item.status === 'OK' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${item.status || 'Chờ check'}</span>
+                        <span class="px-2 py-0.5 rounded-full font-bold ${item.status === 'OK' ? 'bg-emerald-100 text-emerald-700' : item.status === 'Thất bại' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}">${item.status || 'Chờ check'}</span>
                         <button onclick="returnHeldToStock('${item.id}')" class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-bold">↩️ Trả</button>
                     </div>
                 </div>
