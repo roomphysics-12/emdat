@@ -6,6 +6,66 @@
     <title>EĐ SIM - Quản lý & Kiểm tra SIM</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const rawConfig = typeof __firebase_config !== 'undefined' ? __firebase_config : '';
+        let cloudDocRef = null;
+        let cloudUser = null;
+        let isApplyingRemote = false;
+
+        async function initCloudSync() {
+            if (!rawConfig) return;
+            try {
+                const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                cloudUser = auth.currentUser;
+                if (!cloudUser) return;
+
+                cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'tksim_sync');
+
+                const snap = await getDoc(cloudDocRef);
+                if (snap.exists() && snap.data()?.payload) {
+                    window.__applyCloudState(snap.data().payload);
+                } else if (window.__getLocalStateForCloud) {
+                    await setDoc(cloudDocRef, { payload: window.__getLocalStateForCloud(), updatedAt: Date.now() }, { merge: true });
+                }
+
+                onSnapshot(cloudDocRef, (docSnap) => {
+                    if (!docSnap.exists()) return;
+                    const remotePayload = docSnap.data()?.payload;
+                    if (!remotePayload) return;
+                    isApplyingRemote = true;
+                    window.__applyCloudState(remotePayload);
+                    isApplyingRemote = false;
+                }, () => {});
+            } catch (err) {}
+        }
+
+        window.__pushCloudState = async function(payload) {
+            if (isApplyingRemote || !cloudUser || !cloudDocRef) return;
+            try {
+                await setDoc(cloudDocRef, {
+                    payload,
+                    updatedBy: cloudUser.uid,
+                    updatedAt: Date.now()
+                }, { merge: true });
+            } catch (err) {}
+        };
+
+        initCloudSync();
+    </script>
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #f4f6fb; color: #0f172a; }
         .tk-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04); }
@@ -304,9 +364,32 @@
             <div class="tk-card p-4 space-y-3">
                 <div class="flex items-center justify-between">
                     <h3 class="font-bold text-slate-900 text-sm">Nhật ký hoạt động</h3>
-                    <span class="text-[11px] text-slate-400">Mới nhất ở trên</span>
+                    <button onclick="renderAll()" class="text-[11px] font-bold text-indigo-600 hover:underline">↻ Làm mới</button>
                 </div>
                 <div id="admin-log-container" class="space-y-2.5 max-h-96 overflow-y-auto"></div>
+            </div>
+
+            <!-- Lịch sử kiểm tra toàn hệ thống cho Admin -->
+            <div class="tk-card lg:col-span-3 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-bold text-slate-900 text-sm">Lịch sử kiểm tra của CTV (Toàn hệ thống)</h3>
+                    <span class="text-[11px] text-slate-500">Lưu cục bộ theo từng trình duyệt</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 text-slate-500">
+                            <tr>
+                                <th class="px-3 py-2">ID</th>
+                                <th class="px-3 py-2">CTV</th>
+                                <th class="px-3 py-2">THỜI GIAN</th>
+                                <th class="px-3 py-2">CHUỖI KIỂM TRA</th>
+                                <th class="px-3 py-2">TRẠNG THÁI</th>
+                                <th class="px-3 py-2 text-right">OK / LỖI</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-history-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
             </div>
         </section>
 
@@ -415,6 +498,9 @@
                 <h3 class="font-bold text-slate-900 text-sm">Cấu hình API Check số</h3>
                 <input id="admin-api-url" type="text" placeholder="https://api.example.com/check?seri={seri}&phone={phone}&key={key}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
                 <input id="admin-api-key" type="text" placeholder="API Key (để trống nếu API không cần mật khẩu)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                <div class="text-[11px] text-slate-500">
+                    Chế độ hiện tại: <strong id="admin-api-mode-label" class="text-slate-700">Gọi trực tiếp (không proxy)</strong>
+                </div>
                 <button onclick="adminSaveApiConfig()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">💾 Lưu API</button>
             </div>
 
@@ -536,6 +622,49 @@
 
         let state = loadState();
 
+        function serializeSharedState() {
+            return {
+                adminUsername: state.adminUsername,
+                adminPassword: state.adminPassword,
+                apiUrl: state.apiUrl,
+                apiKey: state.apiKey,
+                ctvAccounts: state.ctvAccounts,
+                banner: state.banner,
+                stock: state.stock,
+                heldNumbers: state.heldNumbers,
+                checkHistory: state.checkHistory,
+                logs: state.logs
+            };
+        }
+
+        window.__getLocalStateForCloud = serializeSharedState;
+
+        window.__applyCloudState = function(remote) {
+            if (!remote || typeof remote !== 'object') return;
+            const keepRole = state.role;
+            const keepUser = state.currentCtvUser;
+            state = {
+                ...state,
+                ...remote,
+                role: keepRole,
+                currentCtvUser: keepUser,
+                banner: { ...state.banner, ...(remote.banner || {}) },
+                stock: {
+                    'Viettel': Array.isArray(remote.stock?.['Viettel']) ? remote.stock['Viettel'] : (state.stock['Viettel'] || []),
+                    'Viettel Chuẩn hóa': Array.isArray(remote.stock?.['Viettel Chuẩn hóa']) ? remote.stock['Viettel Chuẩn hóa'] : (state.stock['Viettel Chuẩn hóa'] || []),
+                    'Vinaphone': Array.isArray(remote.stock?.['Vinaphone']) ? remote.stock['Vinaphone'] : (state.stock['Vinaphone'] || [])
+                },
+                heldNumbers: Array.isArray(remote.heldNumbers) ? remote.heldNumbers : state.heldNumbers,
+                checkHistory: Array.isArray(remote.checkHistory) ? remote.checkHistory : state.checkHistory,
+                logs: Array.isArray(remote.logs) ? remote.logs : state.logs,
+                ctvAccounts: Array.isArray(remote.ctvAccounts) ? remote.ctvAccounts : state.ctvAccounts
+            };
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {}
+            renderAll();
+        };
+
         function saveState() {
             try {
                 const serialized = JSON.stringify(state);
@@ -548,6 +677,9 @@
                     localStorage.setItem(BACKUP_KEY, serialized);
                 }
             } catch (e) {}
+            if (typeof window.__pushCloudState === 'function') {
+                window.__pushCloudState(serializeSharedState());
+            }
             renderAll();
         }
 
@@ -1216,39 +1348,142 @@
                             </td>
                         </tr>
                     `;
-                }).join('');
+                }).join('') || '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Chưa có tài khoản CTV</td></tr>';
 
-                document.getElementById('admin-log-container').innerHTML = (state.logs || []).slice(0, 30).map(l => `
-                    <div class="text-xs border-b border-slate-100 pb-2">
-                        <div class="flex justify-between text-[11px] text-slate-400">
-                            <span class="font-bold text-slate-700">${l.ctv}</span>
-                            <span>${l.time}</span>
+                const logs = state.logs || [];
+                document.getElementById('admin-log-container').innerHTML = logs.length
+                    ? logs.map(l => `
+                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs flex items-start justify-between gap-2">
+                            <div>
+                                <span class="font-bold text-slate-800">${l.ctv}</span>
+                                <span class="text-slate-600"> ${l.action}</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 shrink-0">${l.time}</span>
                         </div>
-                        <div class="text-slate-600">${l.action}</div>
-                    </div>
-                `).join('') || '<div class="text-xs text-slate-400">Chưa có nhật ký</div>';
+                    `).join('')
+                    : '<div class="text-xs text-slate-400 text-center py-6">Chưa có nhật ký</div>';
+
+                const history = state.checkHistory || [];
+                document.getElementById('admin-history-tbody').innerHTML = history.length
+                    ? history.slice(0, 100).map(h => {
+                        const details = h.details || [];
+                        const okCount = details.filter(d => d.result === 'OK').length;
+                        const failCount = details.length - okCount;
+                        return `
+                            <tr>
+                                <td class="px-3 py-2 font-bold text-slate-900 whitespace-nowrap">${h.id}</td>
+                                <td class="px-3 py-2 font-semibold text-slate-700 whitespace-nowrap">${h.actorUser || 'CTV'}</td>
+                                <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${h.checkedAt || h.time || '-'}</td>
+                                <td class="px-3 py-2 font-mono text-slate-600 max-w-[220px] truncate">${h.raw || ''}</td>
+                                <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${h.status === 'Hoàn tất' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${h.status}</span></td>
+                                <td class="px-3 py-2 text-right font-mono font-bold whitespace-nowrap"><span class="text-emerald-600">${okCount}</span> / <span class="text-rose-600">${failCount}</span></td>
+                            </tr>
+                        `;
+                    }).join('')
+                    : '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Chưa có lịch sử kiểm tra</td></tr>';
 
                 document.getElementById('admin-accounts-tbody').innerHTML = (state.ctvAccounts || []).map(a => `
                     <tr>
-                        <td class="px-4 py-2.5 font-bold">${a.username}</td>
-                        <td class="px-4 py-2.5">${a.name}</td>
-                        <td class="px-4 py-2.5 font-mono text-slate-500">${a.password}</td>
-                        <td class="px-4 py-2.5">${a.active ? 'Hoạt động' : 'Đã khóa'}</td>
+                        <td class="px-4 py-2.5 font-mono font-bold">${a.username}</td>
+                        <td class="px-4 py-2.5">${a.name || a.username}</td>
+                        <td class="px-4 py-2.5 font-mono">${a.password}</td>
+                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${a.active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${a.active ? 'Hoạt động' : 'Khóa'}</span></td>
                         <td class="px-4 py-2.5 text-right">
-                            <button onclick="adminToggleCtvActive('${a.username}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px]">${a.active ? 'Khóa' : 'Mở khóa'}</button>
+                            <button onclick="adminToggleCtvActive('${a.username}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px]">${a.active ? 'Khóa' : 'Mở'}</button>
                         </td>
                     </tr>
                 `).join('');
 
-                document.getElementById('admin-banner-title').value = state.banner.title;
-                document.getElementById('admin-banner-sub').value = state.banner.sub;
-                document.getElementById('admin-api-url').value = state.apiUrl;
-                document.getElementById('admin-api-key').value = state.apiKey;
+                document.getElementById('admin-banner-title').value = state.banner.title || '';
+                document.getElementById('admin-banner-sub').value = state.banner.sub || '';
+                document.getElementById('admin-api-url').value = state.apiUrl || '';
+                document.getElementById('admin-api-key').value = state.apiKey || '';
+                document.getElementById('admin-api-mode-label').textContent = (state.apiUrl || '').trim()
+                    ? 'Gọi trực tiếp (không proxy)'
+                    : 'Chưa cấu hình URL API';
                 renderAdminAllStock();
             }
         }
 
         renderAll();
+    </script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'emdat-195f9';
+        const defaultFirebaseConfig = {
+            apiKey: "AIzaSyBCjYMjpIkY2FkYSyFkkGuxNIW5zwdxCco",
+            authDomain: "emdat-195f9.firebaseapp.com",
+            projectId: "emdat-195f9",
+            storageBucket: "emdat-195f9.firebasestorage.app",
+            messagingSenderId: "673329593007",
+            appId: "1:673329593007:web:2d53945187948fa0bbb25a",
+            measurementId: "G-BQY1FNLG06"
+        };
+        const rawConfig = typeof __firebase_config !== 'undefined' ? __firebase_config : '';
+        let cloudDocRef = null;
+        let cloudUser = null;
+        let isApplyingRemote = false;
+
+        async function initCloudSync() {
+            try {
+                const firebaseConfig = rawConfig
+                    ? (typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig)
+                    : defaultFirebaseConfig;
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                cloudUser = auth.currentUser;
+                if (!cloudUser) return;
+
+                cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'tksim_sync', 'main');
+
+                const snap = await getDoc(cloudDocRef);
+                if (snap.exists() && snap.data()?.payload) {
+                    isApplyingRemote = true;
+                    window.__applyCloudState(snap.data().payload);
+                    isApplyingRemote = false;
+                } else if (window.__getLocalStateForCloud) {
+                    await setDoc(cloudDocRef, { payload: window.__getLocalStateForCloud(), updatedAt: Date.now() }, { merge: true });
+                }
+
+                onSnapshot(cloudDocRef, (docSnap) => {
+                    if (!docSnap.exists()) return;
+                    const remotePayload = docSnap.data()?.payload;
+                    if (!remotePayload) return;
+                    isApplyingRemote = true;
+                    window.__applyCloudState(remotePayload);
+                    isApplyingRemote = false;
+                }, (err) => {
+                    console.warn('Firestore onSnapshot error:', err);
+                });
+            } catch (err) {
+                console.warn('Cloud sync init error:', err);
+            }
+        }
+
+        window.__pushCloudState = async function(payload) {
+            if (isApplyingRemote || !cloudUser || !cloudDocRef) return;
+            try {
+                await setDoc(cloudDocRef, {
+                    payload,
+                    updatedBy: cloudUser.uid,
+                    updatedAt: Date.now()
+                }, { merge: true });
+            } catch (err) {
+                console.warn('Firestore push error:', err);
+            }
+        };
+
+        initCloudSync();
     </script>
 </body>
 </html>
