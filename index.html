@@ -610,6 +610,7 @@
         const selectedHeldIds = new Set();
         const expandedHistoryIds = new Set();
         const adminSelectedStockIds = new Set();
+        let pendingAdminDeleteIds = [];
         let lastFilteredAdminRows = [];
         let lastReceivedBatch = { network: '', holder: '', items: [] };
 
@@ -1360,29 +1361,35 @@
         }
 
         function adminDeleteSelectedStock() {
-            if (!adminSelectedStockIds.size) return showToast('Chưa chọn số nào!', '⚠️');
+            const ids = Array.from(adminSelectedStockIds);
+            if (!ids.length) return showToast('Chưa chọn số nào!', '⚠️');
+            pendingAdminDeleteIds = ids;
             document.getElementById('admin-delete-modal-desc').textContent =
-                `Bạn chắc chắn muốn xóa vĩnh viễn ${adminSelectedStockIds.size} số đã chọn khỏi kho / đang cấp?`;
+                `Bạn chắc chắn muốn xóa vĩnh viễn ${ids.length} số đã chọn khỏi kho / đang cấp?`;
             const modal = document.getElementById('admin-delete-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         }
 
         function closeAdminDeleteModal() {
+            pendingAdminDeleteIds = [];
             const modal = document.getElementById('admin-delete-modal');
             modal.classList.add('hidden');
             modal.classList.remove('flex');
         }
 
         function confirmAdminDeleteSelectedStock() {
-            const count = adminSelectedStockIds.size;
+            const targetIds = pendingAdminDeleteIds.length
+                ? new Set(pendingAdminDeleteIds)
+                : new Set(adminSelectedStockIds);
+            const count = targetIds.size;
             closeAdminDeleteModal();
             if (!count) return showToast('Chưa chọn số nào!', '⚠️');
             Object.keys(state.stock).forEach(net => {
-                state.stock[net] = (state.stock[net] || []).filter(i => !adminSelectedStockIds.has(i.id));
+                state.stock[net] = (state.stock[net] || []).filter(i => !targetIds.has(i.id));
             });
-            state.heldNumbers = (state.heldNumbers || []).filter(i => !adminSelectedStockIds.has(i.id));
-            adminSelectedStockIds.clear();
+            state.heldNumbers = (state.heldNumbers || []).filter(i => !targetIds.has(i.id));
+            targetIds.forEach(id => adminSelectedStockIds.delete(id));
             addLog('Admin', `Xóa ${count} số đã chọn`, 'warn');
             saveState();
             showToast(`Đã xóa ${count} số đã chọn!`);
