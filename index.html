@@ -689,7 +689,7 @@
 
             const srcHeld = Array.isArray(src.heldNumbers) ? src.heldNumbers : [];
             const backupHeld = Array.isArray(backup?.heldNumbers) ? backup.heldNumbers : [];
-            const heldNumbers = srcHeld.length > 0 ? srcHeld : backupHeld;
+            const heldNumbers = Array.isArray(src.heldNumbers) ? src.heldNumbers : backupHeld;
 
             const srcAccounts = Array.isArray(src.ctvAccounts) ? src.ctvAccounts : [];
             const backupAccounts = Array.isArray(backup?.ctvAccounts) ? backup.ctvAccounts : [];
@@ -1674,7 +1674,7 @@
                     payload,
                     updatedBy: cloudUser.uid,
                     updatedAt: Date.now()
-                }, { merge: true });
+                });
             } catch (err) {
                 console.warn('Firestore push error:', err);
             }
