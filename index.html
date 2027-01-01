@@ -685,15 +685,18 @@
                         .replace('{key}', encodeURIComponent(state.apiKey || ''))
                         + `${separator}_t=${Date.now()}`;
 
+                    // Tránh gửi custom header Cache-Control/Pragma để không bị chặn CORS preflight
                     const res = await fetch(directUrl, {
                         method: 'GET',
-                        cache: 'no-store',
-                        headers: {
-                            'Cache-Control': 'no-cache, no-store, must-revalidate',
-                            'Pragma': 'no-cache'
-                        }
+                        cache: 'no-store'
                     });
-                    const data = await res.json().catch(() => null);
+                    const rawText = await res.text();
+                    let data = null;
+                    try {
+                        data = rawText ? JSON.parse(rawText) : null;
+                    } catch (e) {
+                        data = { raw: rawText };
+                    }
                     if (!res.ok) {
                         apiErrorCount++;
                         const errMsg = (data && (data.message || data.error)) || `HTTP ${res.status}`;
