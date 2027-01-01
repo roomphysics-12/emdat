@@ -1072,453 +1072,138 @@
             }).join('');
         }
 
-        // Clipboard helper
-        function copyText(text, successMsg = 'Đã sao chép!') {
-            const ta = document.createElement('textarea');
-            ta.value = text;
-            ta.style.position = 'fixed';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            try {
-                document.execCommand('copy');
-                showToast(successMsg);
-            } catch (e) {
-                showToast('Không thể sao chép!', '⚠️');
-            }
-            document.body.removeChild(ta);
-        }
-
-        // Receive modal
-        function openReceiveModal(network, holder, items) {
-            lastReceivedBatch = { network, holder, items };
-            document.getElementById('rec-network').textContent = network;
-            document.getElementById('rec-qty').textContent = `${items.length} SIM`;
-            document.getElementById('rec-list').innerHTML = items.map(item => `
-                <div class="border border-slate-200 rounded-xl p-3 flex flex-col gap-2 bg-white">
-                    <div class="text-xs font-mono text-slate-800">
-                        Seri <strong>${item.seri}</strong> &nbsp; SĐT <strong>${item.phone}</strong>
-                    </div>
-                    <button onclick="copyText('${item.seri} ${item.phone}', 'Đã copy 1 SIM!')" class="self-start px-3 py-1.5 rounded-lg border border-indigo-200 text-indigo-600 hover:bg-indigo-50 text-xs font-bold">
-                        Sao chép
-                    </button>
-                </div>
-            `).join('');
-            document.getElementById('rec-zalo-preview').textContent =
-                `🎯 Danh sách SIM ${network}\nCTV: ${holder}\n` +
-                items.map(i => `${i.seri} ${i.phone}`).join('\n');
-            const modal = document.getElementById('receive-modal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function closeReceiveModal() {
-            const modal = document.getElementById('receive-modal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function copyAllReceived() {
-            const txt = (lastReceivedBatch.items || []).map(i => `${i.seri} ${i.phone}`).join('\n');
-            if (txt) copyText(txt, 'Đã copy tất cả SIM!');
-        }
-
-        function copyReceivedZaloText() {
-            const txt = document.getElementById('rec-zalo-preview').textContent;
-            if (txt) copyText(txt, 'Đã copy nội dung gửi Zalo/Tele!');
-        }
-
-        // CTV Stock
-        function handleRequestStock() {
-            const network = document.getElementById('request-network').value;
-            const qty = Math.max(1, parseInt(document.getElementById('request-qty').value, 10) || 1);
-            const pool = state.stock[network] || [];
-            if (pool.length < qty) {
-                return showToast(`Kho ${network} chỉ còn ${pool.length} số!`, '⚠️');
-            }
-            const holder = state.currentCtvUser || 'CTV';
-            const taken = pool.splice(0, qty).map(item => ({
-                ...item,
-                holder,
-                status: 'Chờ check',
-                assignedAt: nowTimeStr()
-            }));
-            state.heldNumbers.unshift(...taken);
-            addLog(holder, `Xin ${qty} số ${network}`, 'info');
-            saveState();
-            openReceiveModal(network, holder, taken);
-        }
-
-        function setHeldFilter(network) {
-            heldFilter = network;
-            selectedHeldIds.clear();
-            renderHeld();
-        }
-
-        function toggleHeldItem(id) {
-            if (selectedHeldIds.has(id)) selectedHeldIds.delete(id);
-            else selectedHeldIds.add(id);
-            renderHeld();
-        }
-
-        function toggleSelectAllHeld() {
-            const visible = getVisibleHeld();
-            const allSelected = visible.length > 0 && visible.every(n => selectedHeldIds.has(n.id));
-            visible.forEach(n => {
-                if (allSelected) selectedHeldIds.delete(n.id);
-                else selectedHeldIds.add(n.id);
-            });
-            renderHeld();
-        }
-
-        function copySelectedHeld() {
-            const items = getVisibleHeld().filter(n => selectedHeldIds.has(n.id));
-            if (!items.length) return showToast('Chưa chọn số nào!', '⚠️');
-            copyText(items.map(i => `${i.seri} ${i.phone}`).join('\n'), `Đã copy ${items.length} số!`);
-        }
-
-        function returnSelectedHeldToStock() {
-            const items = getVisibleHeld().filter(n => selectedHeldIds.has(n.id));
-            if (!items.length) return showToast('Chưa chọn số nào!', '⚠️');
-            document.getElementById('return-modal-desc').textContent =
-                `Bạn chắc chắn muốn trả ${items.length} số (${heldFilter}) về lại kho?`;
-            const modal = document.getElementById('return-modal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function closeReturnModal() {
-            const modal = document.getElementById('return-modal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function confirmReturnSelectedHeldToStock() {
-            const items = getVisibleHeld().filter(n => selectedHeldIds.has(n.id));
-            closeReturnModal();
-            if (!items.length) return showToast('Chưa chọn số nào!', '⚠️');
-            const ids = new Set(items.map(i => i.id));
-            state.heldNumbers = state.heldNumbers.filter(n => !ids.has(n.id));
-            items.forEach(i => {
-                if (!state.stock[i.network]) state.stock[i.network] = [];
-                state.stock[i.network].unshift({ id: i.id, network: i.network, seri: i.seri, phone: i.phone });
-            });
-            selectedHeldIds.clear();
-            addLog(state.currentCtvUser || 'CTV', `Trả kho ${items.length} số`, 'warn');
-            saveState();
-            showToast(`Đã trả kho ${items.length} số!`);
-        }
-
-        function exportHeldExcel() {
-            const items = getVisibleHeld();
-            if (!items.length) return showToast('Không có số để xuất!', '⚠️');
-            const csv = 'Seri,SDT,NhaMang,TrangThai\n' + items.map(i => `${i.seri},${i.phone},${i.network},${i.status}`).join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `sim_${heldFilter.replace(/\s+/g, '_')}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
-        }
-
-        function getVisibleHeld() {
-            return (state.heldNumbers || []).filter(
-                n => (!state.currentCtvUser || n.holder === state.currentCtvUser) && n.network === heldFilter
-            );
-        }
-
-        function renderHeld() {
-            document.getElementById('stock-pill-vt').textContent = `📦 Viettel: ${(state.stock['Viettel'] || []).length}`;
-            document.getElementById('stock-pill-vtch').textContent = `📦 Viettel Chuẩn hóa: ${(state.stock['Viettel Chuẩn hóa'] || []).length}`;
-            document.getElementById('stock-pill-vn').textContent = `📦 Vinaphone: ${(state.stock['Vinaphone'] || []).length}`;
-
-            const visible = getVisibleHeld();
-            const okCount = visible.filter(n => n.status === 'OK').length;
-            const pendingCount = visible.filter(n => n.status !== 'OK').length;
-            document.getElementById('held-total').textContent = `${visible.length} số`;
-            document.getElementById('held-ok').textContent = `${okCount} số`;
-            document.getElementById('held-pending').textContent = `${pendingCount} số`;
-
-            const listEl = document.getElementById('held-list');
-            if (!visible.length) {
-                listEl.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">Chưa có số nào thuộc nhà mạng này</div>';
-                return;
-            }
-            listEl.innerHTML = visible.map(n => `
-                <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50">
-                    <input type="checkbox" ${selectedHeldIds.has(n.id) ? 'checked' : ''} onchange="toggleHeldItem('${n.id}')" class="rounded">
-                    <div class="flex-1 min-w-0 font-mono text-xs">
-                        <div class="font-bold text-slate-900 truncate">${n.seri} ${n.phone}</div>
-                        <div class="text-[11px] text-slate-500">${n.network} • ${n.status}</div>
-                    </div>
-                </label>
-            `).join('');
-        }
-
-        // Admin Tabs & Modals
-        function switchAdminTab(tab) {
-            ['monitor', 'stock', 'accounts', 'settings'].forEach(t => {
-                document.getElementById(`admin-tab-${t}`).classList.toggle('hidden', t !== tab);
-                const btn = document.getElementById(`atab-${t}`);
-                btn.className = t === tab
-                    ? 'px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold'
-                    : 'px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold';
-            });
-        }
-
-        function openEodModal() {
-            const modal = document.getElementById('eod-modal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-        function closeEodModal() {
-            const modal = document.getElementById('eod-modal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-        function confirmEodReset() {
-            (state.heldNumbers || []).forEach(n => {
-                if (!state.stock[n.network]) state.stock[n.network] = [];
-                state.stock[n.network].push({ id: n.id, network: n.network, seri: n.seri, phone: n.phone });
-            });
-            state.heldNumbers = [];
-            state.checkHistory = [];
-            state.logs = [];
-            (state.ctvAccounts || []).forEach(a => { a.okCount = 0; });
-            closeEodModal();
-            saveState();
-            showToast('Đã xóa dữ liệu cuối ngày!');
-        }
-
-        function adminAddStock() {
-            const network = document.getElementById('admin-add-network').value;
-            const raw = document.getElementById('admin-add-raw').value.trim();
-            const qty = Math.max(1, parseInt(document.getElementById('admin-add-qty').value, 10) || 10);
-            if (!state.stock[network]) state.stock[network] = [];
-            let added = 0;
-            if (raw) {
-                raw.split('\n').map(l => l.trim()).filter(Boolean).forEach((line, idx) => {
-                    const [seri, phone] = line.split(/\s+/);
-                    if (seri && phone) {
-                        state.stock[network].unshift({ id: `${network}-${Date.now()}-${idx}`, network, seri, phone });
-                        added++;
-                    }
-                });
-                document.getElementById('admin-add-raw').value = '';
-            } else {
-                const prefixSeri = network === 'Vinaphone' ? '8984028000' : '8984048000';
-                const prefixPhone = network === 'Vinaphone' ? '081' : '039';
-                state.stock[network].unshift(...genStock(network, qty, prefixSeri, prefixPhone));
-                added = qty;
-            }
-            addLog('Admin', `Nạp ${added} số vào kho ${network}`, 'admin');
-            saveState();
-            showToast(`Đã nạp ${added} số vào ${network}!`);
-        }
-
-        function adminToggleStockRow(id) {
-            if (adminSelectedStockIds.has(id)) adminSelectedStockIds.delete(id);
-            else adminSelectedStockIds.add(id);
-            document.getElementById('admin-selected-count').textContent = `Đã chọn: ${adminSelectedStockIds.size}`;
-        }
-
-        function adminToggleSelectAllStock(forceState) {
-            const shouldSelect = typeof forceState === 'boolean'
-                ? forceState
-                : !lastFilteredAdminRows.every(r => adminSelectedStockIds.has(r.id));
-            lastFilteredAdminRows.forEach(r => {
-                if (shouldSelect) adminSelectedStockIds.add(r.id);
-                else adminSelectedStockIds.delete(r.id);
-            });
-            renderAdminAllStock();
-        }
-
-        function adminCopySelectedStock() {
-            if (!adminSelectedStockIds.size) return showToast('Chưa chọn số nào!', '⚠️');
-            const allRows = [];
-            Object.keys(state.stock).forEach(net => {
-                (state.stock[net] || []).forEach(i => allRows.push(i));
-            });
-            (state.heldNumbers || []).forEach(i => allRows.push(i));
-            const selected = allRows.filter(i => adminSelectedStockIds.has(i.id));
-            if (!selected.length) return showToast('Không tìm thấy số đã chọn!', '⚠️');
-            copyText(selected.map(i => `${i.seri} ${i.phone}`).join('\n'), `Đã copy ${selected.length} số!`);
-        }
-
-        function adminRecallSelectedStock() {
-            const toRecall = (state.heldNumbers || []).filter(n => adminSelectedStockIds.has(n.id));
-            if (!toRecall.length) return showToast('Không có số đang cấp nào được chọn!', '⚠️');
-            const ids = new Set(toRecall.map(i => i.id));
-            state.heldNumbers = state.heldNumbers.filter(n => !ids.has(n.id));
-            toRecall.forEach(i => {
-                if (!state.stock[i.network]) state.stock[i.network] = [];
-                state.stock[i.network].unshift({ id: i.id, network: i.network, seri: i.seri, phone: i.phone });
-            });
-            adminSelectedStockIds.clear();
-            saveState();
-            showToast(`Đã thu hồi ${toRecall.length} số!`);
-        }
-
-        function adminDeleteSelectedStock() {
-            const ids = Array.from(adminSelectedStockIds);
-            if (!ids.length) return showToast('Chưa chọn số nào!', '⚠️');
-            pendingAdminDeleteIds = ids;
-            document.getElementById('admin-delete-modal-desc').textContent =
-                `Bạn chắc chắn muốn xóa vĩnh viễn ${ids.length} số đã chọn khỏi kho / đang cấp?`;
-            const modal = document.getElementById('admin-delete-modal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function closeAdminDeleteModal() {
-            pendingAdminDeleteIds = [];
-            const modal = document.getElementById('admin-delete-modal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function confirmAdminDeleteSelectedStock() {
-            const targetIds = pendingAdminDeleteIds.length
-                ? new Set(pendingAdminDeleteIds)
-                : new Set(adminSelectedStockIds);
-            const count = targetIds.size;
-            closeAdminDeleteModal();
-            if (!count) return showToast('Chưa chọn số nào!', '⚠️');
-            Object.keys(state.stock).forEach(net => {
-                state.stock[net] = (state.stock[net] || []).filter(i => !targetIds.has(i.id));
-            });
-            state.heldNumbers = (state.heldNumbers || []).filter(i => !targetIds.has(i.id));
-            targetIds.forEach(id => adminSelectedStockIds.delete(id));
-            addLog('Admin', `Xóa ${count} số đã chọn`, 'warn');
-            saveState();
-            showToast(`Đã xóa ${count} số đã chọn!`);
-        }
-
-        function renderAdminAllStock() {
-            const q = (document.getElementById('admin-stock-search').value || '').toLowerCase();
-            const filter = document.getElementById('admin-stock-filter').value;
-            const rows = [];
-            Object.keys(state.stock).forEach(net => {
-                (state.stock[net] || []).forEach(i => rows.push({ ...i, statusLabel: 'Trong kho', isHeld: false }));
-            });
-            (state.heldNumbers || []).forEach(i => rows.push({ ...i, statusLabel: `Đang cấp: ${i.holder}`, isHeld: true }));
-
-            const filtered = rows.filter(r => {
-                if (filter === 'stock' && r.isHeld) return false;
-                if (filter === 'held' && !r.isHeld) return false;
-                if (q && !`${r.phone} ${r.seri} ${r.statusLabel} ${r.status || ''}`.toLowerCase().includes(q)) return false;
-                return true;
-            });
-            lastFilteredAdminRows = filtered;
-            document.getElementById('admin-selected-count').textContent = `Đã chọn: ${adminSelectedStockIds.size}`;
-            document.getElementById('admin-all-stock-tbody').innerHTML = filtered.slice(0, 200).map(r => {
-                const checkBadge = r.isHeld
-                    ? (r.status === 'OK'
-                        ? `<span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">✅ OK</span>`
-                        : (r.status === 'Thất bại'
-                            ? `<span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">❌ Thất bại</span>`
-                            : ''))
-                    : '';
-                return `
-                <tr>
-                    <td class="px-3 py-2"><input type="checkbox" ${adminSelectedStockIds.has(r.id) ? 'checked' : ''} onchange="adminToggleStockRow('${r.id}')" class="rounded"></td>
-                    <td class="px-3 py-2 font-mono font-semibold text-slate-900">${r.phone}</td>
-                    <td class="px-3 py-2 font-mono text-slate-600">${r.seri}</td>
-                    <td class="px-3 py-2">${r.network}</td>
-                    <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r.isHeld ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">${r.statusLabel}</span>${checkBadge}</td>
-                    <td class="px-3 py-2 text-right">
-                        <button onclick="copyText('${r.seri} ${r.phone}')" class="text-indigo-600 font-bold hover:underline">Copy</button>
-                    </td>
-                </tr>
-            `;
-            }).join('');
-        }
-
-        function renderAdminHistory() {
-            const tbody = document.getElementById('admin-history-tbody');
+        function renderAdminCtvTable() {
+            const tbody = document.getElementById('admin-ctv-tbody');
             if (!tbody) return;
-            const list = state.checkHistory || [];
+            const list = state.ctvAccounts || [];
             if (!list.length) {
-                tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Chưa có lịch sử kiểm tra</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Chưa có tài khoản CTV</td></tr>';
                 return;
             }
-            tbody.innerHTML = list.slice(0, 100).map(h => {
-                const details = h.details || [];
-                const okCount = details.filter(d => d.result === 'OK').length;
-                const failCount = details.length - okCount;
-                const badgeClass = h.status === 'Hoàn tất' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700';
+            const now = Date.now();
+            tbody.innerHTML = list.map(a => {
+                const isOnline = a.lastSeen && (now - a.lastSeen) <= 15 * 60 * 1000;
+                const heldCount = (state.heldNumbers || []).filter(n => n.holder === a.username).length;
                 return `
                     <tr>
-                        <td class="px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap">${h.id}</td>
-                        <td class="px-3 py-2 font-semibold text-slate-700 whitespace-nowrap">${h.actorUser || 'CTV'}</td>
-                        <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${h.checkedAt || h.time || '-'}</td>
-                        <td class="px-3 py-2 font-mono text-slate-600 max-w-[240px] truncate">${h.raw || ''}</td>
-                        <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${badgeClass}">${h.status}</span></td>
-                        <td class="px-3 py-2 text-right font-mono whitespace-nowrap"><span class="text-emerald-600 font-bold">${okCount}</span> / <span class="text-rose-600 font-bold">${failCount}</span></td>
-                    </tr>
-                `;
-            }).join('');
-        }
-
-        function renderAdminHeldByCtv() {
-            const tbody = document.getElementById('admin-held-by-ctv-tbody');
-            const ctvSelect = document.getElementById('admin-held-ctv-filter');
-            const statusSelect = document.getElementById('admin-held-status-filter');
-            const summaryEl = document.getElementById('admin-held-summary');
-            if (!tbody || !ctvSelect || !statusSelect) return;
-
-            const currentCtvFilter = ctvSelect.value || 'all';
-            const holderSet = new Set((state.heldNumbers || []).map(n => n.holder).filter(Boolean));
-            const optionsHtml = ['<option value="all">Tất cả CTV</option>']
-                .concat([...holderSet].sort().map(u => `<option value="${u}">${u}</option>`))
-                .join('');
-            ctvSelect.innerHTML = optionsHtml;
-            ctvSelect.value = holderSet.has(currentCtvFilter) ? currentCtvFilter : 'all';
-
-            const selectedCtv = ctvSelect.value;
-            const selectedStatus = statusSelect.value;
-
-            const list = (state.heldNumbers || []).filter(n => {
-                if (selectedCtv !== 'all' && n.holder !== selectedCtv) return false;
-                if (selectedStatus !== 'all') {
-                    const st = n.status || 'Chờ check';
-                    if (st !== selectedStatus) return false;
-                }
-                return true;
-            });
-
-            const okCount = list.filter(n => n.status === 'OK').length;
-            if (summaryEl) {
-                summaryEl.textContent = `${list.length} số • ${okCount} OK`;
-            }
-
-            if (!list.length) {
-                tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Không có số nào đang được CTV cầm</td></tr>';
-                return;
-            }
-
-            tbody.innerHTML = list.map(n => {
-                const isOk = n.status === 'OK';
-                const isFail = n.status === 'Thất bại';
-                const badge = isOk
-                    ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">✅ OK</span>'
-                    : (isFail
-                        ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">❌ Thất bại</span>'
-                        : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700">⏳ Chờ check</span>');
-                return `
-                    <tr class="${isOk ? 'bg-emerald-50/40' : ''}">
-                        <td class="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">${n.holder || 'CTV'}</td>
-                        <td class="px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap">${n.phone}</td>
-                        <td class="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">${n.seri}</td>
-                        <td class="px-3 py-2 whitespace-nowrap">${n.network}</td>
-                        <td class="px-3 py-2 whitespace-nowrap">${badge}</td>
-                        <td class="px-3 py-2 text-right whitespace-nowrap">
-                            <button onclick="copyText('${n.seri} ${n.phone}', 'Đã copy 1 số!')" class="text-indigo-600 font-bold hover:underline">Copy</button>
+                        <td class="px-4 py-2.5">
+                            <div class="font-bold text-slate-900">${a.name || a.username}</div>
+                            <div class="text-[11px] font-mono text-slate-400">${a.username}</div>
+                        </td>
+                        <td class="px-4 py-2.5">
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
+                                ${isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}
+                            </span>
+                        </td>
+                        <td class="px-4 py-2.5 text-slate-600">${a.lastAction || 'Chưa có hoạt động'}</td>
+                        <td class="px-4 py-2.5 text-center font-bold text-slate-900">${heldCount}</td>
+                        <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                            <span class="font-bold text-emerald-600 mr-2">${a.okCount || 0}</span>
+                            <button onclick="adminResetCtvStats('${a.username}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 font-bold text-[11px]">Reset</button>
                         </td>
                     </tr>
                 `;
             }).join('');
+        }
+
+        function adminCreateCtvAccount() {
+            const username = (document.getElementById('new-ctv-user').value || '').trim();
+            const password = (document.getElementById('new-ctv-pass').value || '').trim();
+            const name = (document.getElementById('new-ctv-name').value || '').trim() || username;
+            if (!username || !password) return showToast('Nhập đủ tài khoản và mật khẩu!', '⚠️');
+            if ((state.ctvAccounts || []).some(a => a.username === username)) {
+                return showToast('Tài khoản CTV đã tồn tại!', '⚠️');
+            }
+            if (!Array.isArray(state.ctvAccounts)) state.ctvAccounts = [];
+            state.ctvAccounts.push({
+                username,
+                password,
+                name,
+                active: true,
+                createdAt: nowDateStr(),
+                okCount: 0,
+                lastAction: 'Mới tạo',
+                lastSeen: null
+            });
+            document.getElementById('new-ctv-user').value = '';
+            document.getElementById('new-ctv-pass').value = '';
+            document.getElementById('new-ctv-name').value = '';
+            addLog('Admin', `Tạo tài khoản CTV: ${username}`, 'admin');
+            saveState();
+            showToast(`Đã tạo tài khoản ${username}!`);
+        }
+
+        function adminToggleCtvActive(username) {
+            const acc = (state.ctvAccounts || []).find(a => a.username === username);
+            if (!acc) return;
+            acc.active = !acc.active;
+            addLog('Admin', `${acc.active ? 'Mở khóa' : 'Khóa'} tài khoản ${username}`, 'warn');
+            saveState();
+            showToast(`Đã ${acc.active ? 'mở khóa' : 'khóa'} ${username}!`);
+        }
+
+        function adminDeleteCtvAccount(username) {
+            state.ctvAccounts = (state.ctvAccounts || []).filter(a => a.username !== username);
+            addLog('Admin', `Xóa tài khoản CTV: ${username}`, 'warn');
+            saveState();
+            showToast(`Đã xóa tài khoản ${username}!`);
+        }
+
+        function adminResetCtvStats(username) {
+            const acc = (state.ctvAccounts || []).find(a => a.username === username);
+            if (!acc) return;
+            acc.okCount = 0;
+            addLog('Admin', `Reset điểm thành công của ${username} về 0`, 'warn');
+            saveState();
+            showToast(`Đã reset ${username} về 0!`);
+        }
+
+        function adminResetAllCtvStats() {
+            (state.ctvAccounts || []).forEach(a => { a.okCount = 0; });
+            addLog('Admin', 'Reset tất cả CTV về 0', 'warn');
+            saveState();
+            showToast('Đã reset toàn bộ CTV về 0!');
+        }
+
+        function adminForceLogoutAllCtv() {
+            state.forceLogoutAt = Date.now();
+            addLog('Admin', 'Bắt tất cả CTV đăng nhập lại', 'warn');
+            saveState();
+            showToast('Đã gửi lệnh bắt tất cả CTV đăng nhập lại!');
+        }
+
+        function adminSaveBanner() {
+            state.banner.title = document.getElementById('admin-banner-title').value.trim();
+            state.banner.sub = document.getElementById('admin-banner-sub').value.trim();
+            state.banner.time = nowTimeStr();
+            state.banner.date = nowDateStr();
+            addLog('Admin', 'Cập nhật thông báo đầu trang CTV', 'admin');
+            saveState();
+            showToast('Đã lưu thông báo!');
+        }
+
+        function adminSaveApiConfig() {
+            state.apiUrl = document.getElementById('admin-api-url').value.trim();
+            state.apiKey = document.getElementById('admin-api-key').value.trim();
+            addLog('Admin', 'Cập nhật cấu hình API Check số', 'admin');
+            saveState();
+            showToast('Đã lưu cấu hình API!');
+        }
+
+        function adminChangePassword() {
+            const oldPass = document.getElementById('admin-old-pass').value.trim();
+            const newPass = document.getElementById('admin-new-pass').value.trim();
+            const confirmPass = document.getElementById('admin-confirm-pass').value.trim();
+            if (oldPass !== state.adminPassword) return showToast('Mật khẩu hiện tại không đúng!', '⚠️');
+            if (!newPass) return showToast('Nhập mật khẩu mới!', '⚠️');
+            if (newPass !== confirmPass) return showToast('Mật khẩu nhập lại không khớp!', '⚠️');
+            state.adminPassword = newPass;
+            document.getElementById('admin-old-pass').value = '';
+            document.getElementById('admin-new-pass').value = '';
+            document.getElementById('admin-confirm-pass').value = '';
+            addLog('Admin', 'Đổi mật khẩu Admin', 'warn');
+            saveState();
+            showToast('Đã đổi mật khẩu Admin!');
         }
 
         function renderAll() {
