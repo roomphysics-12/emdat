@@ -432,6 +432,7 @@
 
     <script>
         const STORAGE_KEY = 'tksim_state_v1';
+        const BACKUP_KEY = 'tksim_state_backup_v1';
         let heldFilter = 'Viettel';
         const selectedHeldIds = new Set();
         const expandedHistoryIds = new Set();
@@ -487,20 +488,65 @@
         }
 
         function loadState() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (!raw) return getDefaultState();
-                return { ...getDefaultState(), ...JSON.parse(raw) };
-            } catch (e) {
-                return getDefaultState();
-            }
+            const defaults = getDefaultState();
+            const parseSafe = (key) => {
+                try {
+                    const raw = localStorage.getItem(key);
+                    if (!raw) return null;
+                    const parsed = JSON.parse(raw);
+                    return parsed && typeof parsed === 'object' ? parsed : null;
+                } catch (e) {
+                    return null;
+                }
+            };
+
+            const primary = parseSafe(STORAGE_KEY);
+            const backup = parseSafe(BACKUP_KEY);
+            const src = primary || backup;
+            if (!src) return defaults;
+
+            // Merge an toàn để không mất kho số, số đang cầm của CTV, tài khoản & lịch sử
+            const mergedStock = {
+                'Viettel': Array.isArray(src.stock?.['Viettel']) ? src.stock['Viettel'] : (Array.isArray(backup?.stock?.['Viettel']) ? backup.stock['Viettel'] : defaults.stock['Viettel']),
+                'Viettel Chuẩn hóa': Array.isArray(src.stock?.['Viettel Chuẩn hóa']) ? src.stock['Viettel Chuẩn hóa'] : (Array.isArray(backup?.stock?.['Viettel Chuẩn hóa']) ? backup.stock['Viettel Chuẩn hóa'] : defaults.stock['Viettel Chuẩn hóa']),
+                'Vinaphone': Array.isArray(src.stock?.['Vinaphone']) ? src.stock['Vinaphone'] : (Array.isArray(backup?.stock?.['Vinaphone']) ? backup.stock['Vinaphone'] : defaults.stock['Vinaphone'])
+            };
+
+            const srcHeld = Array.isArray(src.heldNumbers) ? src.heldNumbers : [];
+            const backupHeld = Array.isArray(backup?.heldNumbers) ? backup.heldNumbers : [];
+            const heldNumbers = srcHeld.length > 0 ? srcHeld : backupHeld;
+
+            const srcAccounts = Array.isArray(src.ctvAccounts) ? src.ctvAccounts : [];
+            const backupAccounts = Array.isArray(backup?.ctvAccounts) ? backup.ctvAccounts : [];
+            const ctvAccounts = srcAccounts.length > 0 ? srcAccounts : (backupAccounts.length > 0 ? backupAccounts : defaults.ctvAccounts);
+
+            return {
+                ...defaults,
+                ...src,
+                banner: { ...defaults.banner, ...(src.banner || {}) },
+                stock: mergedStock,
+                heldNumbers,
+                checkHistory: Array.isArray(src.checkHistory) ? src.checkHistory : (backup?.checkHistory || []),
+                logs: Array.isArray(src.logs) ? src.logs : (backup?.logs || []),
+                ctvAccounts,
+                apiUrl: (src.apiUrl && String(src.apiUrl).trim()) ? src.apiUrl : (backup?.apiUrl || defaults.apiUrl),
+                apiKey: (src.apiKey && String(src.apiKey).trim()) ? src.apiKey : (backup?.apiKey || defaults.apiKey)
+            };
         }
 
         let state = loadState();
 
         function saveState() {
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                const serialized = JSON.stringify(state);
+                localStorage.setItem(STORAGE_KEY, serialized);
+                // Chỉ cập nhật bản sao lưu khi có dữ liệu hợp lệ (tránh lưu đè bản rỗng)
+                const hasAnyData = (state.heldNumbers && state.heldNumbers.length > 0)
+                    || (state.ctvAccounts && state.ctvAccounts.length > 0)
+                    || (state.checkHistory && state.checkHistory.length > 0);
+                if (hasAnyData) {
+                    localStorage.setItem(BACKUP_KEY, serialized);
+                }
             } catch (e) {}
             renderAll();
         }
@@ -670,12 +716,14 @@
 
             const newId = `#${Math.floor(10000 + Math.random() * 89999)}`;
             const allFailed = apiErrorCount === allowedLines.length;
+            const checkedAt = `${nowTimeStr()} ${nowDateStr()}`;
             state.checkHistory.unshift({
                 id: newId,
                 actorUser: state.currentCtvUser || 'CTV',
                 raw: allowedLines.join(', '),
                 status: allFailed ? 'Liên hệ Admin' : 'Hoàn tất',
-                time: `${nowTimeStr()} ${nowDateStr()}`,
+                time: checkedAt,
+                checkedAt,
                 details
             });
 
@@ -742,7 +790,10 @@
                     <tr>
                         <td colspan="4" class="pb-3 pt-1">
                             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-[11px] space-y-1.5">
-                                <div class="font-bold text-slate-800">📊 Admin Check – ${(h.details || []).length} số:</div>
+                                <div class="flex items-center justify-between gap-2 font-bold text-slate-800">
+                                    <span>📊 Admin Check – ${(h.details || []).length} số</span>
+                                    <span class="text-[10px] font-normal text-slate-500">Gọi lúc: ${h.checkedAt || h.time || '-'}</span>
+                                </div>
                                 <div class="text-emerald-700 font-semibold">✅ Thành công (${okItems.length}):</div>
                                 <div class="pl-2 text-slate-700 whitespace-pre-wrap">${okItems.length ? okItems.map(i => i.line).join('\n') : 'Không có'}</div>
                                 <div class="text-rose-600 font-semibold pt-1">❌ Thất bại (${failItems.length}):</div>
