@@ -499,7 +499,7 @@
                 <input id="admin-api-url" type="text" placeholder="https://api.example.com/check?seri={seri}&phone={phone}&key={key}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
                 <input id="admin-api-key" type="text" placeholder="API Key (để trống nếu API không cần mật khẩu)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
                 <div class="text-[11px] text-slate-500">
-                    Chế độ hiện tại: <strong id="admin-api-mode-label" class="text-slate-700">Gọi trực tiếp (không proxy)</strong>
+                    Chế độ hiện tại: <strong id="admin-api-mode-label" class="text-slate-700">Ưu tiên qua Proxy (/api/check)</strong>
                 </div>
                 <button onclick="adminSaveApiConfig()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">💾 Lưu API</button>
             </div>
@@ -804,24 +804,39 @@
 
                 if (!hasApiUrl) {
                     apiErrorCount++;
-                    details.push({ line, result: 'Chưa cấu hình URL API' });
+                    details.push({ line, result: 'Lỗi API: Chưa cấu hình URL API' });
                     continue;
                 }
 
-                // Gọi trực tiếp tới API đã cấu hình (không dùng proxy /api/check)
+                // Gọi qua proxy /api/check (nếu có trên Vercel), lỗi mạng thì fallback gọi trực tiếp
                 try {
-                    const separator = state.apiUrl.includes('?') ? '&' : '?';
-                    const directUrl = state.apiUrl
-                        .replace('{seri}', encodeURIComponent(seri))
-                        .replace('{phone}', encodeURIComponent(phone))
-                        .replace('{key}', encodeURIComponent(state.apiKey || ''))
-                        + `${separator}_t=${Date.now()}`;
+                    const baseTemplate = (state.apiUrl || '').trim();
+                    const hasPlaceholders = /\{(seri|phone|key)\}/i.test(baseTemplate);
+                    let directUrl = baseTemplate
+                        .replace(/\{seri\}/gi, encodeURIComponent(seri))
+                        .replace(/\{phone\}/gi, encodeURIComponent(phone))
+                        .replace(/\{key\}/gi, encodeURIComponent(state.apiKey || ''));
 
-                    // Tránh gửi custom header Cache-Control/Pragma để không bị chặn CORS preflight
-                    const res = await fetch(directUrl, {
-                        method: 'GET',
-                        cache: 'no-store'
-                    });
+                    if (!hasPlaceholders) {
+                        const sep = directUrl.includes('?') ? '&' : '?';
+                        const keyPart = state.apiKey ? `&key=${encodeURIComponent(state.apiKey)}` : '';
+                        directUrl = `${directUrl}${sep}seri=${encodeURIComponent(seri)}&phone=${encodeURIComponent(phone)}${keyPart}`;
+                    }
+
+                    const proxyUrl = `/api/check?seri=${encodeURIComponent(seri)}&phone=${encodeURIComponent(phone)}&key=${encodeURIComponent(state.apiKey || '')}&targetUrl=${encodeURIComponent(baseTemplate)}&_t=${Date.now()}`;
+
+                    let res;
+                    try {
+                        res = await fetch(proxyUrl, { method: 'GET', cache: 'no-store' });
+                        if (res.status === 404) {
+                            const cacheSep = directUrl.includes('?') ? '&' : '?';
+                            res = await fetch(`${directUrl}${cacheSep}_t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
+                        }
+                    } catch {
+                        const cacheSep = directUrl.includes('?') ? '&' : '?';
+                        res = await fetch(`${directUrl}${cacheSep}_t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
+                    }
+
                     const rawText = await res.text();
                     let data = null;
                     try {
@@ -835,12 +850,26 @@
                         details.push({ line, result: `Lỗi API: ${errMsg}` });
                         continue;
                     }
-                    const rawStatus = String((data && data.status) || '').toLowerCase();
-                    const isOk = Boolean(data && (rawStatus === 'success' || rawStatus === 'ok' || data.valid === true || data.success === true));
+
+                    const rawStatus = String((data && (data.status ?? data.state ?? data.result)) || '').toLowerCase().trim();
+                    const codeVal = data && (data.code ?? data.statusCode);
+                    const textLower = rawText.toLowerCase();
+                    const isOk = Boolean(
+                        data && (
+                            ['success', 'ok', 'valid', 'live', 'active', 'true'].includes(rawStatus) ||
+                            data.valid === true ||
+                            data.success === true ||
+                            codeVal === 0 ||
+                            codeVal === 200 ||
+                            codeVal === '0' ||
+                            codeVal === '200' ||
+                            (!rawStatus && codeVal === undefined && (textLower.includes('"ok"') || textLower.includes('"success"')))
+                        )
+                    );
 
                     // Hiển thị lý do cụ thể nếu API trả về khác success/ok
-                    const extraMsg = data && (data.message || data.msg || data.detail || data.raw || data.status);
-                    const resText = isOk ? 'OK' : (extraMsg ? `Thất bại (${String(extraMsg).slice(0, 80)})` : 'Thất bại');
+                    const extraMsg = data && (data.message || data.msg || data.detail || data.error || data.raw || data.status);
+                    const resText = isOk ? 'OK' : (extraMsg ? `Thất bại (${String(extraMsg).slice(0, 100)})` : 'Thất bại');
 
                     details.push({ line, result: resText });
                 } catch (err) {
@@ -1267,25 +1296,60 @@
             saveState();
         }
 
+        function adminDeleteCtvAccount(username) {
+            const idx = (state.ctvAccounts || []).findIndex(a => a.username === username);
+            if (idx === -1) return;
+
+            // Thu hồi số đang cầm của CTV về kho trước khi xóa tài khoản
+            const holding = (state.heldNumbers || []).filter(n => n.holder === username);
+            if (holding.length > 0) {
+                holding.forEach(n => {
+                    if (!state.stock[n.network]) state.stock[n.network] = [];
+                    state.stock[n.network].unshift({ id: n.id, network: n.network, seri: n.seri, phone: n.phone });
+                });
+                state.heldNumbers = state.heldNumbers.filter(n => n.holder !== username);
+            }
+
+            state.ctvAccounts.splice(idx, 1);
+            if (state.currentCtvUser === username) {
+                state.role = 'login';
+                state.currentCtvUser = null;
+            }
+
+            addLog('Admin', `Xóa tài khoản CTV ${username}${holding.length ? ` (thu hồi ${holding.length} số)` : ''}`, 'warn');
+            saveState();
+            showToast(`Đã xóa tài khoản CTV ${username}!`);
+        }
+
         function adminResetCtvStats(username) {
             const acc = (state.ctvAccounts || []).find(a => a.username === username);
             if (!acc) return;
             acc.okCount = 0;
+            acc.lastAction = 'Đã reset về 0';
+            addLog('Admin', `Reset CTV ${username} về 0`, 'admin');
             saveState();
-            showToast(`Đã reset ${username} về 0!`);
         }
 
         function adminResetAllCtvStats() {
-            (state.ctvAccounts || []).forEach(a => { a.okCount = 0; });
+            (state.ctvAccounts || []).forEach(a => {
+                a.okCount = 0;
+                a.lastAction = 'Đã reset về 0';
+            });
+            addLog('Admin', 'Reset tất cả CTV về 0', 'admin');
             saveState();
-            showToast('Đã reset tất cả CTV về 0!');
+            showToast('Đã reset toàn bộ CTV về 0!');
         }
 
         function adminSaveBanner() {
-            state.banner.title = document.getElementById('admin-banner-title').value;
-            state.banner.sub = document.getElementById('admin-banner-sub').value;
-            state.banner.time = nowTimeStr();
-            state.banner.date = nowDateStr();
+            const title = document.getElementById('admin-banner-title').value.trim();
+            const sub = document.getElementById('admin-banner-sub').value.trim();
+            state.banner = {
+                title: title || 'Thông báo hệ thống',
+                sub: sub || '',
+                time: nowTimeStr(),
+                date: nowDateStr()
+            };
+            addLog('Admin', 'Cập nhật thông báo đầu trang', 'admin');
             saveState();
             showToast('Đã lưu thông báo!');
         }
@@ -1293,94 +1357,132 @@
         function adminSaveApiConfig() {
             state.apiUrl = document.getElementById('admin-api-url').value.trim();
             state.apiKey = document.getElementById('admin-api-key').value.trim();
+            addLog('Admin', 'Cập nhật cấu hình API Check số', 'admin');
             saveState();
             showToast('Đã lưu cấu hình API!');
         }
 
         function adminChangePassword() {
             const oldP = document.getElementById('admin-old-pass').value;
-            const newP = document.getElementById('admin-new-pass').value;
-            const cfmP = document.getElementById('admin-confirm-pass').value;
+            const newP = document.getElementById('admin-new-pass').value.trim();
+            const confP = document.getElementById('admin-confirm-pass').value.trim();
             if (oldP !== state.adminPassword) return showToast('Mật khẩu hiện tại không đúng!', '⚠️');
-            if (!newP || newP !== cfmP) return showToast('Mật khẩu mới không khớp!', '⚠️');
+            if (!newP || newP !== confP) return showToast('Mật khẩu mới không khớp!', '⚠️');
             state.adminPassword = newP;
+            document.getElementById('admin-old-pass').value = '';
+            document.getElementById('admin-new-pass').value = '';
+            document.getElementById('admin-confirm-pass').value = '';
+            addLog('Admin', 'Đổi mật khẩu Admin', 'admin');
             saveState();
             showToast('Đã đổi mật khẩu Admin!');
         }
 
-        function renderAll() {
-            document.getElementById('login-view').classList.toggle('hidden', state.role !== 'login');
-            document.getElementById('ctv-view').classList.toggle('hidden', state.role !== 'ctv');
-            document.getElementById('admin-view').classList.toggle('hidden', state.role !== 'admin');
+        function renderAdminCtvTable() {
+            const tbody = document.getElementById('admin-ctv-tbody');
+            if (!tbody) return;
+            const now = Date.now();
+            const accounts = state.ctvAccounts || [];
+            if (!accounts.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Chưa có tài khoản CTV</td></tr>';
+                return;
+            }
+            tbody.innerHTML = accounts.map(a => {
+                const isOnline = a.lastSeen && (now - a.lastSeen) <= 15 * 60 * 1000;
+                const holdingCount = (state.heldNumbers || []).filter(n => n.holder === a.username).length;
+                return `
+                    <tr>
+                        <td class="px-4 py-2.5 font-semibold text-slate-900">${a.name || a.username} <span class="text-[11px] font-mono text-slate-400">(${a.username})</span></td>
+                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${isOnline ? 'Hoạt động' : 'Ngoại tuyến'}</span></td>
+                        <td class="px-4 py-2.5 text-slate-600">${a.lastAction || '-'}</td>
+                        <td class="px-4 py-2.5 text-center font-bold text-slate-900">${holdingCount}</td>
+                        <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                            <span class="font-bold text-emerald-600 mr-2">${a.okCount || 0}</span>
+                            <button onclick="adminResetCtvStats('${a.username}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-bold text-[11px]">Reset</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
 
-            if (state.role === 'ctv') {
-                document.getElementById('ctv-badge').textContent = (state.currentCtvUser || 'CTV').toUpperCase();
-                document.getElementById('banner-title').textContent = state.banner.title;
-                document.getElementById('banner-sub').textContent = state.banner.sub;
-                document.getElementById('banner-time').textContent = state.banner.time;
-                document.getElementById('banner-date').textContent = state.banner.date;
+        function renderAdminHistory() {
+            const tbody = document.getElementById('admin-history-tbody');
+            if (!tbody) return;
+            const list = state.checkHistory || [];
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Chưa có lịch sử kiểm tra</td></tr>';
+                return;
+            }
+            tbody.innerHTML = list.slice(0, 100).map(h => {
+                const details = h.details || [];
+                const okCount = details.filter(d => d.result === 'OK').length;
+                const failCount = details.length - okCount;
+                const badgeClass = h.status === 'Hoàn tất' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700';
+                return `
+                    <tr>
+                        <td class="px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap">${h.id}</td>
+                        <td class="px-3 py-2 font-semibold text-slate-700 whitespace-nowrap">${h.actorUser || 'CTV'}</td>
+                        <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${h.checkedAt || h.time || '-'}</td>
+                        <td class="px-3 py-2 font-mono text-slate-600 max-w-[240px] truncate">${h.raw || ''}</td>
+                        <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${badgeClass}">${h.status}</span></td>
+                        <td class="px-3 py-2 text-right font-mono whitespace-nowrap"><span class="text-emerald-600 font-bold">${okCount}</span> / <span class="text-rose-600 font-bold">${failCount}</span></td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderAll() {
+            const role = state.role || 'login';
+            document.getElementById('login-view').classList.toggle('hidden', role !== 'login');
+            document.getElementById('ctv-view').classList.toggle('hidden', role !== 'ctv');
+            document.getElementById('admin-view').classList.toggle('hidden', role !== 'admin');
+
+            // Banner chung
+            document.getElementById('banner-title').textContent = state.banner?.title || '';
+            document.getElementById('banner-sub').textContent = state.banner?.sub || '';
+            document.getElementById('banner-time').textContent = state.banner?.time || '';
+            document.getElementById('banner-date').textContent = state.banner?.date || '';
+
+            if (role === 'ctv') {
+                const acc = (state.ctvAccounts || []).find(a => a.username === state.currentCtvUser);
+                document.getElementById('ctv-badge').textContent = acc?.name || state.currentCtvUser || 'CTV';
                 renderHistory();
                 renderHeld();
             }
 
-            if (state.role === 'admin') {
-                const vt = (state.stock['Viettel'] || []).length;
-                const ch = (state.stock['Viettel Chuẩn hóa'] || []).length;
-                const vn = (state.stock['Vinaphone'] || []).length;
-                document.getElementById('admin-stat-stock').textContent = vt + ch + vn;
-                document.getElementById('admin-stat-stock-sub').textContent = `VT: ${vt} | CH: ${ch} | VN: ${vn}`;
-                document.getElementById('admin-stat-assigned').textContent = (state.heldNumbers || []).length;
-                const online = (state.ctvAccounts || []).filter(a => a.lastSeen && Date.now() - a.lastSeen < 15 * 60 * 1000).length;
-                document.getElementById('admin-stat-ctv-online').textContent = online;
-                document.getElementById('admin-stat-checks').textContent = (state.checkHistory || []).length;
+            if (role === 'admin') {
+                const vtCount = (state.stock?.['Viettel'] || []).length;
+                const chCount = (state.stock?.['Viettel Chuẩn hóa'] || []).length;
+                const vnCount = (state.stock?.['Vinaphone'] || []).length;
+                const totalStock = vtCount + chCount + vnCount;
+                const assignedCount = (state.heldNumbers || []).length;
+                const now = Date.now();
+                const onlineCount = (state.ctvAccounts || []).filter(a => a.lastSeen && (now - a.lastSeen) <= 15 * 60 * 1000).length;
+                const totalChecks = (state.checkHistory || []).length;
 
-                document.getElementById('admin-ctv-tbody').innerHTML = (state.ctvAccounts || []).map(a => {
-                    const holding = (state.heldNumbers || []).filter(n => n.holder === a.username).length;
-                    return `
-                        <tr>
-                            <td class="px-4 py-2.5 font-bold">${a.username}</td>
-                            <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${a.active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${a.active ? 'Hoạt động' : 'Khóa'}</span></td>
-                            <td class="px-4 py-2.5 text-slate-500">${a.lastAction || '-'}</td>
-                            <td class="px-4 py-2.5 text-center font-bold">${holding}</td>
-                            <td class="px-4 py-2.5 text-right">
-                                <span class="font-bold text-emerald-600 mr-2">${a.okCount || 0}</span>
-                                <button onclick="adminResetCtvStats('${a.username}')" class="px-2 py-1 rounded bg-amber-50 text-amber-700 font-bold text-[11px]">Reset</button>
-                            </td>
-                        </tr>
-                    `;
-                }).join('') || '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Chưa có tài khoản CTV</td></tr>';
+                document.getElementById('admin-stat-stock').textContent = totalStock;
+                document.getElementById('admin-stat-stock-sub').textContent = `VT: ${vtCount} | CH: ${chCount} | VN: ${vnCount}`;
+                document.getElementById('admin-stat-assigned').textContent = assignedCount;
+                document.getElementById('admin-stat-ctv-online').textContent = onlineCount;
+                document.getElementById('admin-stat-checks').textContent = totalChecks;
 
+                renderAdminCtvTable();
+                renderAdminHistory();
+
+                const logContainer = document.getElementById('admin-log-container');
                 const logs = state.logs || [];
-                document.getElementById('admin-log-container').innerHTML = logs.length
-                    ? logs.map(l => `
-                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs flex items-start justify-between gap-2">
-                            <div>
+                if (!logs.length) {
+                    logContainer.innerHTML = '<div class="text-xs text-slate-400 text-center py-6">Chưa có nhật ký</div>';
+                } else {
+                    logContainer.innerHTML = logs.slice(0, 40).map(l => `
+                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                            <div class="flex items-center justify-between gap-2">
                                 <span class="font-bold text-slate-800">${l.ctv}</span>
-                                <span class="text-slate-600"> ${l.action}</span>
+                                <span class="text-[10px] font-mono text-slate-400">${l.time}</span>
                             </div>
-                            <span class="text-[10px] text-slate-400 shrink-0">${l.time}</span>
+                            <div class="text-slate-600 mt-0.5">${l.action}</div>
                         </div>
-                    `).join('')
-                    : '<div class="text-xs text-slate-400 text-center py-6">Chưa có nhật ký</div>';
-
-                const history = state.checkHistory || [];
-                document.getElementById('admin-history-tbody').innerHTML = history.length
-                    ? history.slice(0, 100).map(h => {
-                        const details = h.details || [];
-                        const okCount = details.filter(d => d.result === 'OK').length;
-                        const failCount = details.length - okCount;
-                        return `
-                            <tr>
-                                <td class="px-3 py-2 font-bold text-slate-900 whitespace-nowrap">${h.id}</td>
-                                <td class="px-3 py-2 font-semibold text-slate-700 whitespace-nowrap">${h.actorUser || 'CTV'}</td>
-                                <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${h.checkedAt || h.time || '-'}</td>
-                                <td class="px-3 py-2 font-mono text-slate-600 max-w-[220px] truncate">${h.raw || ''}</td>
-                                <td class="px-3 py-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${h.status === 'Hoàn tất' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${h.status}</span></td>
-                                <td class="px-3 py-2 text-right font-mono font-bold whitespace-nowrap"><span class="text-emerald-600">${okCount}</span> / <span class="text-rose-600">${failCount}</span></td>
-                            </tr>
-                        `;
-                    }).join('')
-                    : '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Chưa có lịch sử kiểm tra</td></tr>';
+                    `).join('');
+                }
 
                 document.getElementById('admin-accounts-tbody').innerHTML = (state.ctvAccounts || []).map(a => `
                     <tr>
@@ -1388,8 +1490,9 @@
                         <td class="px-4 py-2.5">${a.name || a.username}</td>
                         <td class="px-4 py-2.5 font-mono">${a.password}</td>
                         <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${a.active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${a.active ? 'Hoạt động' : 'Khóa'}</span></td>
-                        <td class="px-4 py-2.5 text-right">
+                        <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
                             <button onclick="adminToggleCtvActive('${a.username}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px]">${a.active ? 'Khóa' : 'Mở'}</button>
+                            <button onclick="adminDeleteCtvAccount('${a.username}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px]">Xóa</button>
                         </td>
                     </tr>
                 `).join('');
@@ -1399,7 +1502,7 @@
                 document.getElementById('admin-api-url').value = state.apiUrl || '';
                 document.getElementById('admin-api-key').value = state.apiKey || '';
                 document.getElementById('admin-api-mode-label').textContent = (state.apiUrl || '').trim()
-                    ? 'Gọi trực tiếp (không proxy)'
+                    ? 'Ưu tiên Proxy (/api/check) • Fallback trực tiếp'
                     : 'Chưa cấu hình URL API';
                 renderAdminAllStock();
             }
